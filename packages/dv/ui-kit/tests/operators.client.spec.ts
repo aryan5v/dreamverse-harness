@@ -64,13 +64,13 @@ it('resolves the operator of a new conversation from the settings and the host l
   const saved = formOf([{ status: 'ready', value: { operator: 'claude-code' } }]).form
   const remote = remoteOf(async () => ({ ok: true, value: [claude] }))
   const configForms = { get: () => saved }
-  expect(await resolveNewOperator({ remote, configForms })).toBe('claude-code')
-  expect(await resolveNewOperator({ remote: remoteOf(async () => ({ ok: true, value: [] })), configForms })).toBeUndefined()
+  expect(await resolveNewOperator({ session: remote.session, configForms })).toBe('claude-code')
+  expect(await resolveNewOperator({ session: remoteOf(async () => ({ ok: true, value: [] })).session, configForms })).toBeUndefined()
   expect(await resolveNewOperator({ configForms })).toBeUndefined()
-  expect(await resolveNewOperator({ remote })).toBeUndefined()
+  expect(await resolveNewOperator({ session: remote.session })).toBeUndefined()
   const dreamverse = formOf([{ status: 'ready', value: { operator: 'dreamverse' } }]).form
   const list = vi.fn(async () => ({ ok: true as const, value: [claude] }))
-  expect(await resolveNewOperator({ remote: remoteOf(list), configForms: { get: () => dreamverse } })).toBeUndefined()
+  expect(await resolveNewOperator({ session: remoteOf(list).session, configForms: { get: () => dreamverse } })).toBeUndefined()
   expect(list).not.toHaveBeenCalled()
-  expect(await resolveNewOperator({ remote: remoteOf(list), configForms: { get: () => formOf([{ status: 'ready', value: {} }]).form } })).toBeUndefined()
+  expect(await resolveNewOperator({ session: remoteOf(list).session, configForms: { get: () => formOf([{ status: 'ready', value: {} }]).form } })).toBeUndefined()
 })

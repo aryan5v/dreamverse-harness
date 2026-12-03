@@ -102,16 +102,16 @@ export async function savedOperator(form: OperatorSettingsForm): Promise<string 
 
 /**
  * Resolve the operator a conversation created now runs on.
- * @param scope - the client scope holding the remotes and the settings forms.
- * @param scope.remote - the remote namespaces.
+ * @param scope - the session Remote namespace and the settings forms.
+ * @param scope.session - the `remote.session` namespace, when it is mounted.
  * @param scope.configForms - the shared settings forms, when the settings client is mounted.
  * @returns the operator id, or undefined for the DreamVerse loop.
  */
 export async function resolveNewOperator(
-  scope: { remote?: OperatorRemote | undefined; configForms?: { get(name: string): OperatorSettingsForm } | undefined },
+  scope: { session?: OperatorRemote['session'] | undefined; configForms?: { get(name: string): OperatorSettingsForm } | undefined },
 ): Promise<string | undefined> {
-  if (scope.remote === undefined || scope.configForms === undefined) return undefined
+  if (scope.session === undefined || scope.configForms === undefined) return undefined
   const saved = await savedOperator(scope.configForms.get(OPERATOR_SETTINGS_NAMESPACE))
   if (saved === undefined || saved === DREAMVERSE_OPERATOR) return undefined
-  return operatorForNewConversation(saved, await loadOperators(scope.remote))
+  return operatorForNewConversation(saved, await loadOperators({ session: scope.session }))
 }

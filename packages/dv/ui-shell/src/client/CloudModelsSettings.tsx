@@ -119,7 +119,7 @@ export function applyCloudModelsSettings(ctx: Context): void {
   ctx.effect(() => () => { connections.dispose() }, 'ui-shell: cloud connections')
   ctx.reflect.provide('dvCloudModels', providers)
   ctx.reflect.provide('dvSubscriptions', subscriptions)
-  ctx.inject(['configForms', 'remote'], (scope) => {
+  ctx.inject(['configForms', 'remote', 'remote.session'], (scope) => {
     const defaults: DefaultModelsProps['source'] = {
       llmForm: scope.configForms.get<{ provider: string; model: string; reasoningEffort?: string }>('agent-default-model'),
       mediaForm: scope.configForms.get<{ defaults: Record<string, { provider: string; model: string }>; operator?: string }>('dv-models'),

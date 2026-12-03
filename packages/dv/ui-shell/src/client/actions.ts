@@ -148,7 +148,9 @@ export function createActions(ctx: ClientContext): ShellActions {
    * @returns the operator id, or undefined for the DreamVerse loop.
    */
   const newOperator = (): Promise<string | undefined> =>
-    resolveNewOperator({ remote: ctx.get('remote'), configForms: ctx.get('configForms') })
+    // `ctx.get` reads the optional `remote.session` namespace without declaring it; property access on `ctx.remote`
+    // would throw outside a scope that injects it.
+    resolveNewOperator({ session: ctx.get('remote.session'), configForms: ctx.get('configForms') })
 
   /**
    * The operator a listed session runs on.
