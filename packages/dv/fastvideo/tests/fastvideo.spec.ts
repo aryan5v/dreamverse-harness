@@ -616,11 +616,25 @@ describe('dv-fastvideo', () => {
     const reference = await startFakeServer(REFERENCE_FACTS)
     const ctx = await start({ ref2v: reference.server })
     const { server } = reference
-    expect(() => { FastVideo.apply(ctx, { models: { wan: { t2v: server } } }) }).toThrow('dv-fastvideo serves no model "wan"; it serves: fasth3, pika-h3-flex, open-h3-regenerate-2k.')
+    expect(() => { FastVideo.apply(ctx, { models: { wan: { t2v: server } } }) }).toThrow('dv-fastvideo serves no model "wan"; it serves: fasth3, fastpan2, pika-h3-flex, open-h3-regenerate-2k (an alias may name another model through its modelFacts.modelId).')
     expect(() => { FastVideo.apply(ctx, { models: { fasth3: { reference: server } } }) })
       .toThrow('dv-fastvideo serves model "fasth3" for no task "reference"; its tasks: ref2v, t2v.')
     expect(() => { FastVideo.apply(ctx, { models: { fasth3: {} } }) }).toThrow('dv-fastvideo: model "fasth3" names no task.')
     expect(ctx.dvModels.list().map(entry => entry.task)).toEqual(['ref2v'])
+  })
+
+  it('serves one model under several aliases through the served model each server names', async () => {
+    const a = await startFakeServer({ ...TEXT_FACTS, modelId: 'fastpan2' })
+    const b = await startFakeServer({ ...TEXT_FACTS, modelId: 'fastpan2' })
+    const ctx = await start({ t2v: a.server }, 'fastpan2-a')
+    FastVideo.apply(ctx, { models: { 'fastpan2-b': { t2v: b.server } } })
+    expect(ctx.dvModels.list().map(entry => [entry.model, entry.task, entry.promptSkill?.name])).toEqual([
+      ['fastpan2-a', 't2v', 'fastpan2-text-prompting'],
+      ['fastpan2-b', 't2v', 'fastpan2-text-prompting'],
+    ])
+    expect(await ctx.dvModels.list()[0]!.facts()).toMatchObject({ modelId: 'fastpan2' })
+    expect(() => { FastVideo.apply(ctx, { models: { 'fastpan2-c': { ref2v: a.server } } }) })
+      .toThrow('dv-fastvideo serves model "fastpan2-c" for no task "ref2v"; its tasks: t2v.')
   })
 
   it('runs independent managed generations on two configured workers through the real provider', async () => {

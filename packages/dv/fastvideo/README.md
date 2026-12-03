@@ -85,6 +85,8 @@ Pika H3 Flex is registered as `pika-h3-flex` for `t2v`, `i2v`, `l2v`, `fl2v`, an
 
 Open-H3-Regenerate-2K is registered as `open-h3-regenerate-2k` for `v2v`: one draft video in, the same clip regenerated at 2560x1440 out, rendered by a FastVideo server running the 2K pipeline (often a second GPU or a second DGX Spark beside the one that drafts). The draft is the one `reference` input and is sent as a video reference; the prompt is the draft's own prompt and cites nothing. Its model facts configure a single `1440p` frame size, the model's own durations and frame counts (`numFramesByDurationSec`), and one video reference.
 
+FastPAN2 is registered as `fastpan2` for `t2v`: a video from the prompt alone, with the prompt skill `fastpan2-text-prompting`. A `models` key that is not a served model name serves the model its server's `modelFacts.modelId` names, so one model can run under several aliases, such as `fastpan2-a` and `fastpan2-b` for two server instances; each alias is its own catalog entry.
+
 <a id="model-experience"></a>
 ## Model Experience
 
