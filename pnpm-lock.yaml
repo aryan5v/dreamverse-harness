@@ -2171,6 +2171,9 @@ importers:
       '@deepseek-ai/dsh-external-harness-claude':
         specifier: workspace:*
         version: link:../../external/external-harness-claude
+      '@deepseek-ai/dsh-external-harness-codex':
+        specifier: workspace:*
+        version: link:../../external/external-harness-codex
       '@deepseek-ai/dsh-external-harness-opencode':
         specifier: workspace:*
         version: link:../../external/external-harness-opencode
@@ -10757,6 +10760,31 @@ importers:
       '@deepseek-ai/dsh-external-harness':
         specifier: workspace:*
         version: link:../external-harness
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+
+  packages/external/external-harness-codex:
+    dependencies:
+      '@deepseek-ai/dsh-sdk-protocol':
+        specifier: workspace:*
+        version: link:../../sdk/protocol
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      '@openai/codex':
+        specifier: 0.153.4
+        version: 0.153.4
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-external-harness':
+        specifier: workspace:*
+        version: link:../external-harness
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@deepseek-ai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess

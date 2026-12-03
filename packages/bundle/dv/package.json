@@ -18,6 +18,7 @@
     "@deepseek-ai/dsh-external-harness": "workspace:*",
     "@deepseek-ai/dsh-external-harness-claude": "workspace:*",
     "@deepseek-ai/dsh-external-harness-opencode": "workspace:*",
+    "@deepseek-ai/dsh-external-harness-codex": "workspace:*",
     "@deepseek-ai/dsh-mcp-host": "workspace:*",
     "@deepseek-ai/dsh-operator-external": "workspace:*",
     "@dv/api": "workspace:*",

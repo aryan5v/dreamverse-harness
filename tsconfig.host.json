@@ -415,6 +415,7 @@
     { "path": "./packages/external/operator-external" },
     { "path": "./packages/external/external-harness-claude" },
     { "path": "./packages/external/external-harness-opencode" },
+    { "path": "./packages/external/external-harness-codex" },
     { "path": "./packages/jobs/jobs" },
     { "path": "./packages/jobs/jobs-local" },
     { "path": "./packages/jobs/tool-jobs" },
