@@ -136,7 +136,8 @@ it('draws the default models above the connections', () => {
   render(createElement(ModelsPage, {
     ...(page(async () => undefined) as Record<string, unknown>), providers, connections, readiness: createLlmReadiness(),
     source: {
-      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }), mediaCatalog: async () => [],
+      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),
+      mediaCatalog: async () => [], operators: async () => [],
     },
   } as never))
   expect(screen.getByRole('heading', { name: 'Default models' })).toBeTruthy()
@@ -174,7 +175,8 @@ it('publishes the usable LLM providers of the Models page for the model table', 
   render(createElement(ModelsPage, {
     ...(page(async () => undefined) as Record<string, unknown>), providers, connections, readiness,
     source: {
-      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }), mediaCatalog: async () => [],
+      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),
+      mediaCatalog: async () => [], operators: async () => [],
     },
   } as never))
   expect([...readiness.getSnapshot() ?? []]).toEqual(['deepseek', 'mine'])

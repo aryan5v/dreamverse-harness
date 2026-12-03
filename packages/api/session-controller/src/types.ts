@@ -304,6 +304,14 @@ export interface SessionCreateValue {
   readonly operator?: string
 }
 
+/** One operator a conversation can run on instead of the DSH agent loop. */
+export interface SessionOperatorInfo {
+  /** The id `SessionCreateRequest.operator` takes. */
+  readonly id: string
+  /** The name the UI shows, such as `Claude Code`. */
+  readonly displayName: string
+}
+
 /** Session model-selection request. */
 export interface SessionSelectModelRequest extends ModelSelection {
   readonly sessionId: SessionId

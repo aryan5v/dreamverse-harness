@@ -190,7 +190,8 @@ it('draws the subscription rows on the Models page when the page is given the re
   render(createElement(ModelsPage, {
     ...owner, providers, connections, readiness: createLlmReadiness(), subscriptions,
     source: {
-      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }), mediaCatalog: async () => [],
+      llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),
+      mediaCatalog: async () => [], operators: async () => [],
     },
   } as never))
   expect(await screen.findByRole('button', { name: 'Disconnect Claude' })).toBeTruthy()

@@ -40,6 +40,7 @@ import type {} from '@dv/ui-kit/cloud-model-settings.ts'
 import { askAgentAction, UseAssetAction } from './actions.tsx'
 import { LlmPicker, type LlmPickerInjected } from './LlmPicker.tsx'
 import { readRoutableProviders } from './routable.ts'
+import { loadOperators, operatorOfPreset, OPERATOR_SETTINGS_NAMESPACE } from '@dv/ui-kit/operators.ts'
 import { registerChatMedia } from './chat-media.ts'
 import { applyPrompt } from './prompt.ts'
 import { deliverCompose, mountComposer } from './compose.ts'
@@ -97,6 +98,14 @@ export function apply(ctx: ClientContext): void {
           select: selection => available ? directory.select(selection) : Promise.resolve(undefined),
           routable: async () => await readRoutableProviders(scope),
           logoOf: provider => scope.get('dvCloudModels')?.getSnapshot().find(entry => entry.id === provider)?.logo,
+          runWith: {
+            conversation: {
+              getSnapshot: () => operatorOfPreset(scope.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset),
+              subscribe: listener => scope.sessions.list.subscribe(listener),
+            },
+            operators: async () => await loadOperators(scope.remote),
+            settings: scope.get('configForms')?.get<{ operator?: string }>(OPERATOR_SETTINGS_NAMESPACE),
+          },
         }
       },
     }, LlmPicker)), 'dv-composer: language model picker')

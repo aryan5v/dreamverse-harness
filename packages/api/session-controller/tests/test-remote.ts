@@ -57,6 +57,7 @@ import type {
   SessionRenameRequest,
   SessionRenameValue,
   SessionSearchRequest,
+  SessionOperatorInfo,
   SessionSearchValue,
   SessionSelectModelRequest,
   SessionSelectModelValue,
@@ -76,6 +77,7 @@ export interface TestSessionRemote {
   create(request: SessionCreateRequest): Promise<RemoteResult<SessionCreateValue>>
   selectModel(request: SessionSelectModelRequest): Promise<RemoteResult<SessionSelectModelValue>>
   modelCatalog(): Promise<RemoteResult<ModelCatalog>>
+  operators(): Promise<RemoteResult<readonly SessionOperatorInfo[]>>
   rename(request: SessionRenameRequest): Promise<RemoteResult<SessionRenameValue>>
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
@@ -358,6 +360,7 @@ export function createSessionTestRemote(
     create: request => remoteResult(() => direct.create(request)),
     selectModel: request => remoteResult(() => direct.selectModel(request)),
     modelCatalog: () => remoteResult(() => direct.modelCatalog()),
+    operators: () => remoteResult(() => direct.operators()),
     rename: request => remoteResult(() => direct.rename(request)),
     fork: request => remoteResult(() => direct.fork(request)),
     prompt: (request, signal = new AbortController().signal) => remoteResult(

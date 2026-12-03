@@ -20,15 +20,20 @@ function form<T>(value: T) {
 const entry = (provider: string, model: string, display: string): WireModelEntry =>
   ({ modality: 'video', task: 't2v', provider, model, description: model, display_name: display, schema: {} })
 
-function setup(defaults: Record<string, { provider: string; model: string }>, entries: WireModelEntry[] | Error) {
+function setup(defaults: Record<string, { provider: string; model: string }>, entries: WireModelEntry[] | Error,
+  operator?: { saved?: string; offered?: readonly { id: string; displayName: string }[] | Error }) {
   const providers = createRegistry<CloudModelSettings>(p => [p.id], p => p.name)
   providers.register({ id: 'reactor', name: 'Reactor', logo: () => null } as never)
-  const mediaForm = form({ defaults })
+  const mediaForm = form({ defaults, ...operator?.saved === undefined ? {} : { operator: operator.saved } })
   const llmForm = form({ provider: 'deepseek', model: 'chat' })
   const source: DefaultModelsProps['source'] = {
     llmForm, mediaForm,
     llmCatalog: vi.fn(async () => ({ groups: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'chat', name: 'Chat' }] }], routableProviders: ['deepseek'] }) as never),
     mediaCatalog: vi.fn(async () => { if (entries instanceof Error) throw entries; return entries }),
+    operators: vi.fn(async () => {
+      if (operator?.offered instanceof Error) throw operator.offered
+      return operator?.offered ?? []
+    }),
   }
   render(<DefaultModels source={source} providers={providers} />)
   return { mediaForm, llmForm, source }
@@ -80,4 +85,41 @@ it('saves the director LLM and reports a refused write', async () => {
   llmForm.mutate.mockRejectedValueOnce(new Error('transport'))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Chat' }))
   await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('Could not save the default model') })
+})
+
+const claude = { id: 'claude-code', displayName: 'Claude Code' }
+
+it('hides the Run conversations with row while the host offers no operator', async () => {
+  const { source } = setup({}, [])
+  await waitFor(() => { expect(source.operators).toHaveBeenCalled() })
+  expect(screen.queryByRole('button', { name: 'Run conversations with' })).toBeNull()
+})
+
+it('hides the row when the operators cannot be listed', async () => {
+  const { source } = setup({}, [], { offered: new Error('offline') })
+  await waitFor(() => { expect(source.operators).toHaveBeenCalled() })
+  expect(screen.queryByRole('button', { name: 'Run conversations with' })).toBeNull()
+})
+
+it('offers DreamVerse and each operator the host reports, and saves the choice', async () => {
+  const { mediaForm } = setup({}, [], { offered: [claude] })
+  const row = await screen.findByRole('button', { name: 'Run conversations with' })
+  expect(row.textContent).toBe('DDreamVerse')
+  fireEvent.click(row)
+  const menu = screen.getByRole('menu')
+  expect(within(menu).getByRole('menuitem', { name: /^DreamVerse · uses the LLM chosen below/ })).toBeTruthy()
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Claude Code · uses your Claude Code login or the Claude subscription card' }))
+  await waitFor(() => { expect(mediaForm.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['operator'], value: 'claude-code' }], 3) })
+})
+
+it('shows the saved operator, a generic note for other harnesses, and DreamVerse when the saved one is gone', async () => {
+  setup({}, [], { saved: 'claude-code', offered: [claude, { id: 'codex', displayName: 'Codex' }] })
+  const row = await screen.findByRole('button', { name: 'Run conversations with' })
+  await waitFor(() => { expect(row.textContent).toContain('Claude Code') })
+  fireEvent.click(row)
+  expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Codex · uses its own agent loop and model' })).toBeTruthy()
+  cleanup()
+  setup({}, [], { saved: 'gone', offered: [claude] })
+  const stale = await screen.findByRole('button', { name: 'Run conversations with' })
+  expect(stale.textContent).toBe('DDreamVerse')
 })

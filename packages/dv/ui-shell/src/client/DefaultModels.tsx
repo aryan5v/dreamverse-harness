@@ -1,10 +1,12 @@
-/** The default LLM and the model a new conversation starts on for each generation media type. */
+/** The default LLM, what new conversations run on, and the model a new conversation starts on for each generation media type. */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { IconChevronDownOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { providerName as nameOfProvider, type CloudMedia, type CloudModelSettings } from '@dv/ui-kit/cloud-model-settings.ts'
-import { useText } from '@dv/ui-kit/locale.ts'
+import { useText, type PickText } from '@dv/ui-kit/locale.ts'
+import { OperatorMark } from '@dv/ui-kit/operator-glyph.tsx'
+import { DREAMVERSE_NAME, DREAMVERSE_OPERATOR, operatorForNewConversation, type OperatorInfo } from '@dv/ui-kit/operators.ts'
 import type { Registry } from '@dv/ui-kit/registries.ts'
 import type { WireModelEntry } from '@dv/ui-kit/types.ts'
 import css from './CloudModelsSettings.module.css'
@@ -16,8 +18,13 @@ export interface DefaultModelsProps {
   source: {
     /** The `agent-default-model` namespace: the model a new agent starts on. */
     llmForm: ConfigForm<{ provider: string; model: string; reasoningEffort?: string }>
-    /** The `dv-models` namespace, whose `defaults` names the model a new conversation starts on per media type. */
-    mediaForm: ConfigForm<{ defaults: Record<string, Choice> }>
+    /**
+     * The `dv-models` namespace: `defaults` names the model a new conversation starts on per media type, and
+     * `operator` what new conversations run on.
+     */
+    mediaForm: ConfigForm<{ defaults: Record<string, Choice>; operator?: string }>
+    /** The operators the host offers besides the DreamVerse loop. */
+    operators(this: void): Promise<readonly OperatorInfo[]>
     llmCatalog(this: void): Promise<ModelCatalog>
     mediaCatalog(this: void, signal: AbortSignal): Promise<WireModelEntry[]>
   }
@@ -28,6 +35,18 @@ const choiceId = ({ provider, model }: Choice): string => JSON.stringify([provid
 
 function useForm<T>(form: ConfigForm<T>) {
   return useSyncExternalStore(listener => form.subscribe(listener), () => form.getSnapshot())
+}
+
+/**
+ * What an operator runs on, for its menu row.
+ * @param operator - the operator.
+ * @param text - the interface language's string picker.
+ * @returns the short note after the operator's name.
+ */
+function operatorNote(operator: OperatorInfo, text: PickText): string {
+  return operator.id === 'claude-code'
+    ? text('使用你的 Claude Code 登录或 Claude 订阅卡', 'uses your Claude Code login or the Claude subscription card')
+    : text('使用自己的智能体循环和模型', 'uses its own agent loop and model')
 }
 
 /** One labelled row with a menu of models. */
@@ -75,6 +94,7 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null)
   const [entries, setEntries] = useState<readonly WireModelEntry[]>([])
   const [mediaLoaded, setMediaLoaded] = useState(false)
+  const [operators, setOperators] = useState<readonly OperatorInfo[]>([])
   const [failure, setFailure] = useState<string | null>(null)
   const headingId = useId()
   const live = useRef(true)
@@ -88,6 +108,10 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
     source.llmCatalog().then((value) => { if (live.current) setCatalog(value) }, (_unavailable: unknown) => {
       // Without a catalog the row still shows the saved default and offers no other choice.
       if (live.current) setCatalog(null)
+    })
+    source.operators().then((value) => { if (live.current) setOperators(value) }, (_unavailable: unknown) => {
+      // Without the operator list the page offers the DreamVerse loop alone and hides the row.
+      if (live.current) setOperators([])
     })
     source.mediaCatalog(controller.signal).then((value) => { if (live.current) { setEntries(value); setMediaLoaded(true) } },
       (_unavailable: unknown) => {
@@ -129,6 +153,10 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
   ])
 
   const defaults = media.value?.defaults ?? {}
+  const operatorId = operatorForNewConversation(media.value?.operator, operators) ?? DREAMVERSE_OPERATOR
+  const operatorName = operators.find(operator => operator.id === operatorId)?.displayName ?? DREAMVERSE_NAME
+  const operatorMark = (id: string, name: string) =>
+    <span className={css.inlineMark} aria-hidden="true"><OperatorMark id={id} name={name} size={12} /></span>
   const rows: { media: CloudMedia; title: string; help: string }[] = [
     { media: 'video', title: text('视频模型', 'Video model'), help: text('新对话生成视频时使用。', 'New conversations generate video with this model.') },
     { media: 'image', title: text('图片模型', 'Image model'), help: text('新对话生成图片时使用。', 'New conversations generate images with this model.') },
@@ -145,6 +173,20 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
     </header>
     {failure === null ? null : <p className={css.error} role="alert">{failure}</p>}
     <ul className={css.card}>
+      {operators.length === 0 ? null : <ModelRow title={text('对话运行于', 'Run conversations with')}
+        help={text('新对话使用它。DreamVerse 使用下方的导演 LLM；其他工具自己选择模型。',
+          'New conversations run on this. DreamVerse uses the director LLM below; an outside harness picks its own model.')}
+        value={{ label: operatorName, icon: operatorMark(operatorId, operatorName) }}
+        items={[
+          { id: DREAMVERSE_OPERATOR, label: `${DREAMVERSE_NAME} · ${text('使用下方所选的 LLM', 'uses the LLM chosen below')}`, icon: operatorMark(DREAMVERSE_OPERATOR, DREAMVERSE_NAME) },
+          ...operators.map(operator => ({ id: operator.id, label: `${operator.displayName} · ${operatorNote(operator, text)}`,
+            icon: operatorMark(operator.id, operator.displayName) })),
+        ]}
+        disabled={media.status !== 'ready' || !media.writable}
+        onOpen={refresh}
+        onSelect={(id) => {
+          void write(source.mediaForm as ConfigForm<never>, [{ op: 'set', path: ['operator'], value: id }], media.revision)
+        }} />}
       <ModelRow title={text('导演 LLM', 'Director LLM')}
         help={text('规划镜头并调用生成模型的语言模型。', 'The language model that plans shots and runs the generation models.')}
         value={llmValue === null ? { label: text('未设置', 'Not set') }

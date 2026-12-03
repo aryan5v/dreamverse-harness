@@ -870,6 +870,13 @@ describe('create', () => {
     })
   })
 
+  it('passes the operator the Session runs on to session.create', async ({ bench }) => {
+    const b = bench()
+    b.mock.remote.session.create.mockResolvedValue(ok({ sessionId: sid('op') }))
+    await expect(b.svc.create({ workspaceId: 'ws' as never, operator: 'claude-code' })).resolves.toBe('op')
+    expect(b.mock.remote.session.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', operator: 'claude-code' })
+  })
+
   it('publishes a created identity without implicitly retaining its binding', async ({ bench }) => {
     const b = bench()
     b.mock.remote.session.create.mockResolvedValue(ok({ sessionId: sid('born') }))

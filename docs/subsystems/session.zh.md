@@ -831,6 +831,12 @@ inspect( sessionId: SessionId, signal?: AbortSignal, ): Promise<SessionInspectio
 @Remote('modelCatalog') modelCatalog(): Promise<ModelCatalog>
 
 /**
+ * List the operators a new Session can run on instead of the DSH agent loop.
+ * @returns each registered operator's id and display name.
+ */
+@Remote('operators') operators(): readonly SessionOperatorInfo[]
+
+/**
  * Report whether this deployment can hand a Session workspace path to a native desktop.
  * @returns true when the matching open operation is available.
  */

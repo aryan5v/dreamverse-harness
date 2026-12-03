@@ -28,6 +28,7 @@ function setup(over: Partial<LlmPickerInjected> = {}, state: Partial<ModelDirect
   const props: LlmPickerInjected & { locked: boolean } = {
     locked: false, available: true, directory, load: vi.fn(), select,
     routable: vi.fn(async () => ['deepseek', 'openrouter']), logoOf: id => id === 'openrouter' ? ({ size }) => <i data-testid="or">{size}</i> : undefined,
+    runWith: { conversation: { getSnapshot: () => undefined, subscribe: () => () => {} }, operators: async () => [], settings: undefined },
     ...over,
   }
   const view = render(<LlmPicker {...props} />)
@@ -167,4 +168,96 @@ it('says to connect a provider when none can serve a request', async () => {
   await act(async () => {})
   fireEvent.click(view.getByRole('button', { name: 'Language model: Connect a provider' }))
   expect(within(document.body).getByText(/No models to pick yet\./)).toBeTruthy()
+})
+
+function runWith(
+  over: { operator?: string; saved?: string; writable?: boolean; mutate?: () => Promise<boolean>; operators?: () => Promise<never> } = {},
+) {
+  const mutate = vi.fn(over.mutate ?? (async () => true))
+  const snapshot = { status: 'ready', mode: 'host', writable: over.writable ?? true, revision: 4,
+    value: over.saved === undefined ? {} : { operator: over.saved }, base: {}, user: {} }
+  const settings = {
+    getSnapshot: () => snapshot, subscribe: () => () => {}, mutate, set: async () => true, unset: async () => true,
+  } as never
+  const face: LlmPickerInjected['runWith'] = {
+    conversation: { getSnapshot: () => over.operator, subscribe: () => () => {} },
+    operators: over.operators ?? (async () => [{ id: 'claude-code', displayName: 'Claude Code' }]), settings,
+  }
+  return { face, mutate }
+}
+
+it('offers Run with rows at the top of the popover and saves the default for new conversations', async () => {
+  const { face, mutate } = runWith()
+  const { view } = setup({ runWith: face })
+  await act(async () => {})
+  const list = open(view)
+  const rows = within(list).getAllByRole('option')
+  expect(rows[0]?.textContent).toContain('Run with DreamVerse')
+  expect(rows[0]?.getAttribute('aria-selected')).toBe('true')
+  expect(rows[1]?.textContent).toContain('Run with Claude Code')
+  expect(within(list).getAllByRole('option', { name: /^Chat/ })).toHaveLength(2)
+  fireEvent.click(rows[1]!)
+  await waitFor(() => { expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['operator'], value: 'claude-code' }], 4) })
+  expect(view.getByRole('button', { name: /^Language model: Chat/ })).toBeTruthy()
+})
+
+it('marks the saved operator and ignores one the host no longer offers', async () => {
+  const saved = setup({ runWith: runWith({ saved: 'claude-code' }).face })
+  await act(async () => {})
+  expect(within(open(saved.view)).getAllByRole('option')[1]?.getAttribute('aria-selected')).toBe('true')
+  cleanup()
+  const stale = setup({ runWith: runWith({ saved: 'gone' }).face })
+  await act(async () => {})
+  expect(within(open(stale.view)).getAllByRole('option')[0]?.getAttribute('aria-selected')).toBe('true')
+})
+
+it('shows the operator of an operator conversation in place of the model list', async () => {
+  const { view } = setup({ runWith: runWith({ operator: 'claude-code' }).face })
+  await act(async () => {})
+  const trigger = view.getByRole('button', { name: 'Language model: Claude Code' })
+  expect(trigger.querySelector('svg')).not.toBeNull()
+  const list = open(view)
+  expect(within(list).queryByRole('option', { name: /^Chat/ })).toBeNull()
+  expect(within(list).getByText('Claude Code picks its own model.')).toBeTruthy()
+  expect(within(list).getAllByRole('option')).toHaveLength(2)
+})
+
+it('names an operator conversation by its id and a letter until the operator list loads, or when it fails', async () => {
+  const { view } = setup({ runWith: runWith({ operator: 'other', operators: async () => { throw new Error('offline') } }).face })
+  await act(async () => {})
+  const trigger = view.getByRole('button', { name: 'Language model: other' })
+  expect(trigger.textContent).toBe('Oother')
+  expect(within(open(view)).queryAllByRole('option')).toHaveLength(0)
+})
+
+it('reports a default that cannot be saved', async () => {
+  const refused = setup({ runWith: runWith({ mutate: async () => false }).face })
+  await act(async () => {})
+  fireEvent.click(within(open(refused.view)).getAllByRole('option')[1]!)
+  expect((await refused.view.findByRole('alert')).textContent).toBe('Settings changed elsewhere. Try again.')
+  cleanup()
+  const failed = setup({ runWith: runWith({ mutate: async () => { throw new Error('transport') } }).face })
+  await act(async () => {})
+  fireEvent.click(within(open(failed.view)).getAllByRole('option')[1]!)
+  expect((await failed.view.findByRole('alert')).textContent).toBe('Could not save how new conversations run. Try again.')
+  cleanup()
+  const readOnly = setup({ runWith: runWith({ writable: false }).face })
+  await act(async () => {})
+  fireEvent.click(within(open(readOnly.view)).getAllByRole('option')[1]!)
+  expect((await readOnly.view.findByRole('alert')).textContent).toBe('Could not save how new conversations run. Try again.')
+  cleanup()
+  const absent = setup({ runWith: { ...runWith().face, settings: undefined } })
+  await act(async () => {})
+  fireEvent.click(within(open(absent.view)).getAllByRole('option')[1]!)
+  expect((await absent.view.findByRole('alert')).textContent).toBe('Could not save how new conversations run. Try again.')
+})
+
+it('writes the Run with rows in Chinese', async () => {
+  document.documentElement.lang = 'zh-CN'
+  const { view } = setup({ runWith: runWith().face })
+  await act(async () => {})
+  const rows = within(document.body).queryAllByRole('option')
+  expect(rows).toHaveLength(0)
+  fireEvent.click(view.getByRole('button', { name: /^语言模型/ }))
+  expect(within(document.body).getByText('运行于 Claude Code')).toBeTruthy()
 })
