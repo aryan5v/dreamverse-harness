@@ -16,9 +16,13 @@ import { providerName, type CloudAccount, type CloudMedia, type CloudModel, type
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, setLlmPickerModel, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
 import { createRegistry, type Registry } from '@dv/ui-kit/registries.ts'
+import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { createLlmReadiness, type LlmReadiness } from './llm-readiness.ts'
 import { CloudConnections, type AccountState, type SaveResult } from './cloud-connections.ts'
 import { DefaultModels, type DefaultModelsProps } from './DefaultModels.tsx'
+import {
+  SubscriptionDrawer, SubscriptionRows, SubscriptionTiles, claimsRoute, countConnected, useSubscriptions,
+} from './Subscriptions.tsx'
 import css from './CloudModelsSettings.module.css'
 
 const PAGE_SIZE = 12
@@ -83,6 +87,8 @@ interface ReadinessProps {
 export interface ModelsPageProps extends ModelsHeaderOwnerProps, InjectedProps, ReadinessProps {
   /** The settings forms and catalogs the default model rows read and write. */
   source: DefaultModelsProps['source']
+  /** The subscription cards plugins registered; absent when none is provided. */
+  subscriptions?: Registry<SubscriptionCard>
 }
 
 /**
@@ -90,12 +96,13 @@ export interface ModelsPageProps extends ModelsHeaderOwnerProps, InjectedProps, 
  * @param props - the provider join, the settings forms, and the provider registry.
  * @returns the page content.
  */
-export function ModelsPage({ source, providers, connections, readiness, ...owner }: ModelsPageProps) {
+export function ModelsPage({ source, providers, connections, readiness, subscriptions, ...owner }: ModelsPageProps) {
   const { rows } = owner
   useEffect(() => { readiness.set(new Set(rows.filter(providerUsable).map(row => row.entry.provider))) }, [readiness, rows])
   return <>
     <DefaultModels source={source} providers={providers} />
-    <Connections providers={providers} connections={connections} page={owner} />
+    <Connections providers={providers} connections={connections} page={owner}
+      {...subscriptions === undefined ? {} : { subscriptions }} />
   </>
 }
 
@@ -106,9 +113,11 @@ export function ModelsPage({ source, providers, connections, readiness, ...owner
 export function applyCloudModelsSettings(ctx: Context): void {
   const providers = createRegistry<CloudModelSettings>(entry => [entry.id], entry => entry.name)
   const connections = new CloudConnections()
+  const subscriptions = createRegistry<SubscriptionCard>(entry => [entry.id], entry => entry.name)
   const readiness = createLlmReadiness()
   ctx.effect(() => () => { connections.dispose() }, 'ui-shell: cloud connections')
   ctx.reflect.provide('dvCloudModels', providers)
+  ctx.reflect.provide('dvSubscriptions', subscriptions)
   ctx.inject(['configForms', 'remote'], (scope) => {
     const defaults: DefaultModelsProps['source'] = {
       llmForm: scope.configForms.get<{ provider: string; model: string; reasoningEffort?: string }>('agent-default-model'),
@@ -126,7 +135,7 @@ export function applyCloudModelsSettings(ctx: Context): void {
     }
     scope.effect(() => scope.slots.inject('settings.models.header', () => scope.slots.register({
       name: 'settings.models.header',
-      inject: () => ({ source: defaults, providers, connections, readiness }),
+      inject: () => ({ source: defaults, providers, connections, readiness, subscriptions }),
     }, ModelsPage)), 'ui-shell: models page')
     scope.effect(() => scope.slots.inject('settings.models.footer', () => scope.slots.register({
       name: 'settings.models.footer', id: 'dv-cloud-models',
@@ -169,6 +178,7 @@ const providerLabel = (id: string): string => providerName([], id)
 
 /** The provider a drawer shows: a generation provider, one LLM directory row, or the custom-endpoint card. */
 type DrawerTarget = { kind: 'generation'; id: string } | { kind: 'llm'; provider: string } | { kind: 'custom' }
+  | { kind: 'subscription'; id: string }
 
 /**
  * Every configured connection in one list: the generation providers whose keys work and the LLM providers that can
@@ -176,10 +186,14 @@ type DrawerTarget = { kind: 'generation'; id: string } | { kind: 'llm'; provider
  * @param props - the provider registry, the shared account state, and the Models page join.
  * @returns the connections section.
  */
-export function Connections({ providers: registry, connections, page }: InjectedProps & { page?: ModelsHeaderOwnerProps }) {
+export function Connections({ providers: registry, connections, page, subscriptions: cards }: InjectedProps & {
+  page?: ModelsHeaderOwnerProps
+  subscriptions?: Registry<SubscriptionCard>
+}) {
   const text = useText()
   const mediaName = useMediaName()
   const providers = useProviders(registry)
+  const { entries: subscriptions, refresh: refreshSubscriptions } = useSubscriptions(cards)
   const { accounts } = useSyncExternalStore(connections.subscribe, connections.getSnapshot)
   const [drawer, setDrawer] = useState<DrawerTarget | null>(null)
   const [managing, setManaging] = useState<string | null>(null)
@@ -202,7 +216,8 @@ export function Connections({ providers: registry, connections, page }: Injected
   // A provider stays listed in every state, so a rejected or unreachable key can be fixed or removed from its row.
   const generation = providers
   const rows = page?.rows ?? []
-  const llm = rows.filter(row => row.entry.active && providerUsable(row))
+  // A connected subscription shows as its own row, so the LLM row of the same route is not listed twice.
+  const llm = rows.filter(row => row.entry.active && providerUsable(row) && !claimsRoute(subscriptions, row.entry.provider, false))
   // One card per provider: a provider that serves generation and chat keeps its generation card, which lists Chat too.
   const generationIds = new Set(providers.map(({ provider }) => provider.id))
   const chatIds = new Set(llm.map(row => row.entry.provider))
@@ -213,7 +228,13 @@ export function Connections({ providers: registry, connections, page }: Injected
   const protocols = piAi === undefined || page === undefined ? [] : protocolChoices(piAi, page.schema)
   const needle = picking.trim().toLowerCase()
   const offered = rows.filter(row => (mediaFilter === '' || mediaFilter === 'llm') && !generationIds.has(row.entry.provider)
+    // A subscription card replaces its route's directory row, except for a route already set up with an API key.
+    && !(claimsRoute(subscriptions, row.entry.provider, true)
+      && (!providerUsable(row) || claimsRoute(subscriptions, row.entry.provider, false)))
     && `${row.entry.displayName} ${row.entry.provider}`.toLowerCase().includes(needle))
+  const offeredSubscriptions = subscriptions.filter(({ card }) => (mediaFilter === '' || mediaFilter === 'llm')
+    && (needle === '' || card.name.toLowerCase().includes(needle)))
+  const openSubscription = drawer?.kind === 'subscription' ? subscriptions.find(({ card }) => card.id === drawer.id)?.card : undefined
   // The generation providers that serve the chosen media type, or can serve chat when LLM is chosen.
   const offeredGeneration = providers.filter(({ provider }) => (mediaFilter === '' ? true
     : mediaFilter === 'llm' ? provider.enableOperator !== undefined : provider.media.includes(mediaFilter))
@@ -221,7 +242,7 @@ export function Connections({ providers: registry, connections, page }: Injected
   const connected = new Set([
     ...providers.filter(({ provider }) => accounts.get(provider.id)?.status === 'connected').map(({ provider }) => provider.id),
     ...chatIds,
-  ]).size
+  ]).size + countConnected(subscriptions)
   const removeEditing = async (): Promise<void> => {
     if (editing === undefined || page === undefined) return
     setRemoving(true)
@@ -244,7 +265,7 @@ export function Connections({ providers: registry, connections, page }: Injected
         <span className={css.headActions}>
           <button type="button" className={css.iconButton} aria-label={text('重新检查', 'Check again')}
             title={text('重新检查', 'Check again')}
-            onClick={() => { for (const { provider } of providers) void connections.refresh(provider) }}>
+            onClick={() => { refreshSubscriptions(); for (const { provider } of providers) void connections.refresh(provider) }}>
             <IconRefreshOutlineRegular size={14} />
           </button>
           <button type="button" className={css.iconButton} aria-label={text('添加连接', 'Add a connection')} aria-haspopup="dialog"
@@ -305,6 +326,8 @@ export function Connections({ providers: registry, connections, page }: Injected
             <IconChevronRightOutlineRegular size={14} className={css.chevron} />
           </button>
         </li>)}
+        <SubscriptionRows entries={subscriptions} onChanged={refreshSubscriptions}
+          onManage={(id) => { setDrawer({ kind: 'subscription', id }) }} />
       </ul>
     </div>
     {drawer === null ? null : createPortal(<div className={css.sheetRoot}>
@@ -316,91 +339,95 @@ export function Connections({ providers: registry, connections, page }: Injected
             onClick={() => { setDrawer(null) }}><IconCloseOutlineRegular size={16} /></button>
         </header>
         <div className={css.sheetBody}>
-          {drawer.kind === 'generation' && drawer.id !== ''
-            ? <GenerationEditor providers={providers} connections={connections} accounts={accounts} id={drawer.id}
-              onBack={() => { setDrawer({ kind: 'generation', id: '' }) }} />
-            : drawer.kind === 'llm' && editing !== undefined && editingNamespace !== undefined && page !== undefined
-              ? <>
-                <button type="button" className={css.back} onClick={() => { setDrawer({ kind: 'generation', id: '' }) }}>
-                  <IconChevronLeftOutlineRegular size={14} />{text('所有连接', 'All connections')}
-                </button>
-                <ProviderEditor provider={editing.entry.provider} displayName={editing.entry.displayName}
-                  namespace={editingNamespace} schema={page.schema} settingsPath={editing.entry.settingsPath}
-                  operations={page.operations} t={page.t} readOnly={!page.writable}
-                  {...editing.entry.declared === true ? { declared: true } : {}}
-                  autoFocusCredential={editing.credential?.configured !== true}
-                  onClose={() => { setDrawer(null) }} />
-                {editing.removable && page.writable ? <div className={css.removeZone}>
-                  {confirmingRemove ? <>
-                    <p className={css.hint}>{text(`移除 ${editing.entry.displayName}？此页面管理的密钥也会一并删除。`,
-                      `Remove ${editing.entry.displayName}? The key this page manages is deleted with it.`)}</p>
-                    <div className={css.confirmRow}>
-                      <button type="button" className={css.chip} onClick={() => { setConfirmingRemove(false) }}>
-                        {text('取消', 'Cancel')}
-                      </button>
-                      <button type="button" className={css.danger} disabled={removing}
-                        onClick={() => { void removeEditing() }}>
-                        {removing ? text('正在移除…', 'Removing…') : text('移除连接', 'Remove connection')}
-                      </button>
-                    </div>
-                  </> : <button type="button" className={css.danger} onClick={() => { setConfirmingRemove(true) }}>
-                    {text('移除连接', 'Remove connection')}
-                  </button>}
-                  {removeFailure === null ? null : <p className={css.error} role="alert">{removeFailure}</p>}
-                </div> : null}
-              </>
-              : drawer.kind === 'custom' && piAi !== undefined && page !== undefined
+          {openSubscription !== undefined
+            ? <SubscriptionDrawer card={openSubscription} onBack={() => { setDrawer({ kind: 'generation', id: '' }) }}
+              onChanged={refreshSubscriptions} onClose={() => { setDrawer(null) }} />
+            : drawer.kind === 'generation' && drawer.id !== ''
+              ? <GenerationEditor providers={providers} connections={connections} accounts={accounts} id={drawer.id}
+                onBack={() => { setDrawer({ kind: 'generation', id: '' }) }} />
+              : drawer.kind === 'llm' && editing !== undefined && editingNamespace !== undefined && page !== undefined
                 ? <>
                   <button type="button" className={css.back} onClick={() => { setDrawer({ kind: 'generation', id: '' }) }}>
                     <IconChevronLeftOutlineRegular size={14} />{text('所有连接', 'All connections')}
                   </button>
-                  <CustomProviderCard taken={rows.map(row => row.entry.provider)} protocols={protocols}
-                    revision={piAi.revision} operations={page.operations} t={page.t} readOnly={!page.writable}
+                  <ProviderEditor provider={editing.entry.provider} displayName={editing.entry.displayName}
+                    namespace={editingNamespace} schema={page.schema} settingsPath={editing.entry.settingsPath}
+                    operations={page.operations} t={page.t} readOnly={!page.writable}
+                    {...editing.entry.declared === true ? { declared: true } : {}}
+                    autoFocusCredential={editing.credential?.configured !== true}
                     onClose={() => { setDrawer(null) }} />
-                </>
-                : <>
-                  <div className={css.chips} role="group" aria-label={text('类型', 'Type')}>
-                    {(['', 'llm', 'video', 'image', 'audio'] as const).map(option => <button
-                      key={option === '' ? 'all' : option} type="button" className={css.chip}
-                      aria-pressed={mediaFilter === option} onClick={() => { setMediaFilter(option) }}>
-                      {option === '' ? text('全部', 'All') : option === 'llm' ? text('语言模型', 'LLM') : mediaName(option)}
-                    </button>)}
-                  </div>
-                  <label className={css.search}>
-                    <IconSearchOutlineRegular size={14} />
-                    <input autoFocus type="search" aria-label={text('搜索提供商', 'Search providers')}
-                      placeholder={text('搜索提供商', 'Search providers')} value={picking}
-                      onChange={(event) => { setPicking(event.target.value) }} />
-                  </label>
-                  <div className={css.addGrid}>
-                    {offeredGeneration.map(({ provider }) => <button key={provider.id} type="button" className={css.addTile}
-                      onClick={() => { setDrawer({ kind: 'generation', id: provider.id }) }}>
-                      <ProviderMark provider={provider} />
-                      <span className={css.tileText}><strong>{provider.name}</strong><span>{provider.domain}</span></span>
-                      {accounts.get(provider.id)?.status === 'connected'
-                        ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
-                    </button>)}
-                    {offered.map(row => <button key={row.entry.provider} type="button" className={css.addTile}
-                      onClick={() => { setDrawer({ kind: 'llm', provider: row.entry.provider }) }}>
-                      <span className={css.initial} aria-hidden="true">{(row.entry.displayName === row.entry.provider
-                        ? providerLabel(row.entry.provider) : row.entry.displayName).slice(0, 1)}</span>
-                      <span className={css.tileText}>
-                        <strong>{row.entry.displayName === row.entry.provider
-                          ? providerLabel(row.entry.provider) : row.entry.displayName}</strong>
-                        <span>{text('语言模型提供商', 'Language model provider')}</span>
-                      </span>
-                      {providerUsable(row) ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
-                    </button>)}
-                    {piAi === undefined || protocols.length === 0 ? null : <button type="button" className={css.addTile}
-                      onClick={() => { setDrawer({ kind: 'custom' }) }}>
-                      <span className={css.initial} aria-hidden="true"><IconLinkOutlineRegular size={14} /></span>
-                      <span className={css.tileText}>
-                        <strong>{text('自定义端点', 'Custom endpoint')}</strong>
-                        <span>{text('OpenAI 兼容的服务器', 'An OpenAI-compatible server')}</span>
-                      </span>
+                  {editing.removable && page.writable ? <div className={css.removeZone}>
+                    {confirmingRemove ? <>
+                      <p className={css.hint}>{text(`移除 ${editing.entry.displayName}？此页面管理的密钥也会一并删除。`,
+                        `Remove ${editing.entry.displayName}? The key this page manages is deleted with it.`)}</p>
+                      <div className={css.confirmRow}>
+                        <button type="button" className={css.chip} onClick={() => { setConfirmingRemove(false) }}>
+                          {text('取消', 'Cancel')}
+                        </button>
+                        <button type="button" className={css.danger} disabled={removing}
+                          onClick={() => { void removeEditing() }}>
+                          {removing ? text('正在移除…', 'Removing…') : text('移除连接', 'Remove connection')}
+                        </button>
+                      </div>
+                    </> : <button type="button" className={css.danger} onClick={() => { setConfirmingRemove(true) }}>
+                      {text('移除连接', 'Remove connection')}
                     </button>}
-                  </div>
-                </>}
+                    {removeFailure === null ? null : <p className={css.error} role="alert">{removeFailure}</p>}
+                  </div> : null}
+                </>
+                : drawer.kind === 'custom' && piAi !== undefined && page !== undefined
+                  ? <>
+                    <button type="button" className={css.back} onClick={() => { setDrawer({ kind: 'generation', id: '' }) }}>
+                      <IconChevronLeftOutlineRegular size={14} />{text('所有连接', 'All connections')}
+                    </button>
+                    <CustomProviderCard taken={rows.map(row => row.entry.provider)} protocols={protocols}
+                      revision={piAi.revision} operations={page.operations} t={page.t} readOnly={!page.writable}
+                      onClose={() => { setDrawer(null) }} />
+                  </>
+                  : <>
+                    <div className={css.chips} role="group" aria-label={text('类型', 'Type')}>
+                      {(['', 'llm', 'video', 'image', 'audio'] as const).map(option => <button
+                        key={option === '' ? 'all' : option} type="button" className={css.chip}
+                        aria-pressed={mediaFilter === option} onClick={() => { setMediaFilter(option) }}>
+                        {option === '' ? text('全部', 'All') : option === 'llm' ? text('语言模型', 'LLM') : mediaName(option)}
+                      </button>)}
+                    </div>
+                    <label className={css.search}>
+                      <IconSearchOutlineRegular size={14} />
+                      <input autoFocus type="search" aria-label={text('搜索提供商', 'Search providers')}
+                        placeholder={text('搜索提供商', 'Search providers')} value={picking}
+                        onChange={(event) => { setPicking(event.target.value) }} />
+                    </label>
+                    <SubscriptionTiles entries={offeredSubscriptions} onPick={(id) => { setDrawer({ kind: 'subscription', id }) }} />
+                    <div className={css.addGrid}>
+                      {offeredGeneration.map(({ provider }) => <button key={provider.id} type="button" className={css.addTile}
+                        onClick={() => { setDrawer({ kind: 'generation', id: provider.id }) }}>
+                        <ProviderMark provider={provider} />
+                        <span className={css.tileText}><strong>{provider.name}</strong><span>{provider.domain}</span></span>
+                        {accounts.get(provider.id)?.status === 'connected'
+                          ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
+                      </button>)}
+                      {offered.map(row => <button key={row.entry.provider} type="button" className={css.addTile}
+                        onClick={() => { setDrawer({ kind: 'llm', provider: row.entry.provider }) }}>
+                        <span className={css.initial} aria-hidden="true">{(row.entry.displayName === row.entry.provider
+                          ? providerLabel(row.entry.provider) : row.entry.displayName).slice(0, 1)}</span>
+                        <span className={css.tileText}>
+                          <strong>{row.entry.displayName === row.entry.provider
+                            ? providerLabel(row.entry.provider) : row.entry.displayName}</strong>
+                          <span>{text('语言模型提供商', 'Language model provider')}</span>
+                        </span>
+                        {providerUsable(row) ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
+                      </button>)}
+                      {piAi === undefined || protocols.length === 0 ? null : <button type="button" className={css.addTile}
+                        onClick={() => { setDrawer({ kind: 'custom' }) }}>
+                        <span className={css.initial} aria-hidden="true"><IconLinkOutlineRegular size={14} /></span>
+                        <span className={css.tileText}>
+                          <strong>{text('自定义端点', 'Custom endpoint')}</strong>
+                          <span>{text('OpenAI 兼容的服务器', 'An OpenAI-compatible server')}</span>
+                        </span>
+                      </button>}
+                    </div>
+                  </>}
         </div>
       </div>
     </div>, document.body)}
