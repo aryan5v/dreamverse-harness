@@ -1,5 +1,5 @@
 ---
-description: "MCP 包组：连接外部 Model Context Protocol 服务器，调用其工具并读取其资源。"
+description: "MCP 包组：连接外部 Model Context Protocol 服务器、调用其工具、读取其资源，并把会话工具托管给外部 harness。"
 kind: "package-group"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-`mcp/` 组让模型调用外部 Model Context Protocol（MCP）工具并读取服务器资源。只需配置 `mcp-client` 条目；随附 profile 已统一挂载 `mcp-resources` 一次。只有作用域中存在已配置服务器的调用方才会看到 MCP 工具与提示词文本。连接还会提供服务器指令。配置与限制由各包的 README 说明。
+`mcp/` 组双向桥接 Model Context Protocol（MCP）。入站方向让模型调用外部 MCP 工具并读取服务器资源；出站方向把一个在线会话的工具托管给外部 agent harness。只需配置 `mcp-client` 条目；随附 profile 已统一挂载 `mcp-resources` 一次，`mcp-host` 则需显式启用。只有作用域中存在已配置服务器的调用方才会看到 MCP 工具与提示词文本。连接还会提供服务器指令。配置与限制由各包的 README 说明。
 
 ## 目录
 
@@ -22,11 +22,12 @@ kind: "package-group"
 <a id="packages"></a>
 ## 包
 
-客户端拥有每个已配置连接；共享资源包为这些连接提供资源工具。
+客户端拥有每个已配置连接；共享资源包为这些连接提供资源工具；宿主包把会话工具提供给外部 harness。
 
 | 包 | 提供的能力 |
 |---|---|
 | [`mcp-client/`](mcp-client/README.zh.md) | 连接一台 MCP 服务器，暴露其工具与指令，并提供其资源操作 |
+| [`mcp-host/`](mcp-host/README.zh.md) | 通过 Streamable HTTP 和可撤销的按会话 bearer 授权，把一个在线会话的工具提供给外部 harness |
 | [`mcp-resources/`](mcp-resources/README.zh.md) | 通过显式选择服务器的共享工具发现和读取资源 |
 
 -----
