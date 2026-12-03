@@ -7,12 +7,12 @@
  */
 
 import type { SessionId } from '@deepseek-ai/dsh-session'
+// Side-effect type import: declares the optional `ctx.mcpHost` service the operator resolves with `ctx.get('mcpHost')`.
+import type {} from '@deepseek-ai/dsh-mcp-host'
 
 /**
- * The operator's view of one revocable MCP grant. It matches the
- * `ctx.mcpHost` service published by a deployment that hosts its own tools;
- * the operator depends on the local interface rather than that package so an
- * operator-only deployment can omit the host entirely.
+ * The operator's view of the `ctx.mcpHost` service (`@deepseek-ai/dsh-mcp-host`). The operator resolves it with
+ * `ctx.get('mcpHost')` and runs harnesses without an MCP endpoint when a deployment does not mount the host.
  */
 export interface McpHost {
   /**
@@ -38,16 +38,6 @@ export interface McpGrant {
   readonly headers: Record<string, string>
   /** Withdraw the grant; idempotent. */
   revoke(): void
-}
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    /**
-     * Optional MCP host service declared by a deployment that exports its own
-     * tools over streamable HTTP. Resolved with `ctx.get('mcpHost')`.
-     */
-    mcpHost?: McpHost
-  }
 }
 
 declare module '@deepseek-ai/dsh-session/types' {

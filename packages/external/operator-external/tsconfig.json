@@ -35,6 +35,9 @@
     },
     {
       "path": "../external-harness"
+    },
+    {
+      "path": "../../mcp/mcp-host"
     }
   ]
 }
