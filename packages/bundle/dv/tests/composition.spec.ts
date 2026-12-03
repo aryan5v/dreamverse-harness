@@ -186,6 +186,16 @@ describe('DreamVerse bundle composition', () => {
     await expect(`${JSON.stringify(tools, null, 2)}\n`).toMatchFileSnapshot('./expected/tools/text-node.json')
   })
 
+  it('pins the definitions of the harness-operations tools that the agent sees', async () => {
+    const { ctx, dispose } = await bootBundle()
+    disposers.push(dispose)
+    const tools = ctx.tools.schemas().filter(tool => tool.name.startsWith('dv_ops_'))
+    expect(tools.map(tool => tool.name)).toEqual([
+      'dv_ops_status', 'dv_ops_recent_errors', 'dv_ops_switch_model', 'dv_ops_config_get', 'dv_ops_config_set',
+    ])
+    await expect(`${JSON.stringify(tools, null, 2)}\n`).toMatchFileSnapshot('./expected/tools/harness-ops.json')
+  })
+
   it('boots the bundle rows through the Loader and turns a model tool call into a durable record', async () => {
     const rows = bundleRows()
     expect(rows.map(row => row.id)).toEqual(expect.arrayContaining([

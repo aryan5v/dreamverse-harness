@@ -35,6 +35,11 @@
     - id: dv-models
       name: '@dv/models'
 
+    # Harness operations: the dv_ops_* tools for diagnosing and repairing the running harness, with the
+    # harness-operations skill. The config tools may address only the allow-listed plugins.
+    - id: dv-harness-ops
+      name: '@dv/harness-ops'
+
     # Models on FastVideo servers, one server per task, each with the facts of its served model. A model or task left
     # out of `models` is not registered. The row is disabled, so dv-uniserve serves fasth3 for task ref2v; a deployment
     # sets `disabled: false` and replaces these local URLs and FastH3 facts with its servers' own in its profile

@@ -58,6 +58,7 @@
     "@dv/ui-timeline": "workspace:*",
     "@dv/workflow-story": "workspace:*",
     "@dv/hardware": "workspace:*",
+    "@dv/harness-ops": "workspace:*",
     "@dv/ui-hardware": "workspace:*",
     "@dv/openrouter": "workspace:*",
     "@dv/reactor": "workspace:*",
