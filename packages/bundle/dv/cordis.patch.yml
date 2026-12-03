@@ -32,6 +32,9 @@
     - id: dv-ui-openrouter
       name: '@dv/ui-openrouter'
 
+    - id: dv-ui-subscriptions
+      name: '@dv/ui-subscriptions'
+
     - id: dv-models
       name: '@dv/models'
 

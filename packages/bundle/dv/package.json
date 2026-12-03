@@ -61,7 +61,8 @@
     "@dv/openrouter": "workspace:*",
     "@dv/reactor": "workspace:*",
     "@dv/ui-openrouter": "workspace:*",
-    "@dv/ui-reactor": "workspace:*"
+    "@dv/ui-reactor": "workspace:*",
+    "@dv/ui-subscriptions": "workspace:*"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
