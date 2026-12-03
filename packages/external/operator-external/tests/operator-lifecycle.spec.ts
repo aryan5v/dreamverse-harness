@@ -283,7 +283,7 @@ describe('operator resume', () => {
 })
 
 describe('operator MCP grant', () => {
-  it('opens a dv_-filtered grant and revokes it on dispose', async () => {
+  it('opens a grant limited to dv_ tools and the skill loader, and revokes it on dispose', async () => {
     const { ctx, provider } = await mount()
     const revoke = vi.fn()
     const open = vi.fn((_options: { sessionId: SessionId; allow(name: string): boolean; name?: string }) => ({
@@ -304,6 +304,7 @@ describe('operator MCP grant', () => {
     const options = open.mock.calls[0]?.[0]
     expect(options).toMatchObject({ sessionId: SessionId('session-1'), name: OPERATOR })
     expect(options?.allow('dv_shot_render')).toBe(true)
+    expect(options?.allow('skill')).toBe(true)
     expect(options?.allow('bash')).toBe(false)
     expect(provider.specs[0]?.mcp).toEqual({
       name: OPERATOR,

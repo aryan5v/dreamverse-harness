@@ -654,7 +654,8 @@ export class OperatorAgent implements Agent {
     this.mcpGrant = host.open({
       sessionId: this.id,
       name: this.provider.name,
-      allow: name => name.startsWith('dv_'),
+      // DreamVerse tools plus the skill loader, so the harness can read a model's prompt skill before it renders.
+      allow: name => name.startsWith('dv_') || name === 'skill',
     })
     return this.mcpGrant
   }
