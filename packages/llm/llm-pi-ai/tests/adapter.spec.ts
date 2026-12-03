@@ -440,6 +440,15 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.headers[0]?.['user-agent']).toBe(userAgent())
   })
 
+  it('sends the conversation session id in the profile session header, and omits it without a session', async () => {
+    const server = await mockServer([{ events: textEvents }, { events: textEvents }])
+    const ctx = await harness(server.url, { sessionHeader: 'x-opencode-session' })
+    await assemble(ctx, { model: 'deepseek-v4-flash', messages: [], sessionId: 'conversation-1' as never })
+    await assemble(ctx, { model: 'deepseek-v4-flash', messages: [] })
+    expect(server.headers[0]?.['x-opencode-session']).toBe('conversation-1')
+    expect(server.headers[1]?.['x-opencode-session']).toBeUndefined()
+  })
+
   it('forwards common stream options and profile reasoning', async () => {
     const server = await mockServer([{ events: textEvents }])
     const ctx = await harness(server.url, {
@@ -1161,6 +1170,15 @@ describe('provider profile lifecycle', () => {
   ])('rejects provider header %j when Fetch cannot represent the entry', (name, value) => {
     expect(() => resolveProfiles({ openai: { headers: { [name]: value } } }))
       .toThrow(`provider "openai" header "${name}" is not valid for Fetch`)
+  })
+
+  it('defaults the OpenCode Go session header and validates a configured one', () => {
+    expect(resolveProfiles({ 'opencode-go': {}, opencode: {}, openai: {} }).get('opencode-go')?.sessionHeader).toBe('x-opencode-session')
+    expect(resolveProfiles({ opencode: {} }).get('opencode')?.sessionHeader).toBe('x-opencode-session')
+    expect(resolveProfiles({ openai: {} }).get('openai')?.sessionHeader).toBeUndefined()
+    expect(resolveProfiles({ 'opencode-go': { sessionHeader: 'x-trace' } }).get('opencode-go')?.sessionHeader).toBe('x-trace')
+    expect(() => resolveProfiles({ openai: { sessionHeader: '' } })).toThrow('provider "openai" has an empty sessionHeader')
+    expect(() => resolveProfiles({ openai: { sessionHeader: 'bad header' } })).toThrow('provider "openai" header "bad header" is not valid for Fetch')
   })
 
   it.each(['maxRetries', 'maxRetryDelayMs'] as const)(

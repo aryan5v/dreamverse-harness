@@ -222,6 +222,7 @@ These limits define where the adapter stops and future work begins. They are cur
 - **Reset restores inherited configuration** — resetting a route supplied by a lower profile layer restores that route.
 - **Complete Config replacement can remove inherited dictionary entries** — a field reset instead restores its inherited value.
 - **`headers` can carry a credential the redactor never sees** — profile resolution rejects names and values Fetch cannot represent, but the dict remains plain strings; store credentials as `apiKeyEnv` references.
+- **`sessionHeader` names the conversation on every request** — a route that sets it sends the stable session id of the conversation in that header; routes `opencode` and `opencode-go` default to `x-opencode-session`, which OpenCode Go requires, and an explicit value overrides the default.
 - **Discovery does not change configured models** — adopt discovery results explicitly into the route configuration.
 - **Anthropic discovery reads at most 1,000 models** — the request uses the API's maximum page size but does not traverse `has_more`; entries beyond the first page must be added by hand.
 - **One wire protocol per route** — a mixed-protocol catalog route cannot host a model of the other protocol; splitting the provider across two route keys is the workaround.

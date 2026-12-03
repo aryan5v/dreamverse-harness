@@ -150,6 +150,11 @@ export interface PiAiProviderProfile {
   defaultInput?: PiAiModality[]
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
+  /**
+   * Request header that carries the conversation's stable session id on every request of that conversation. Routes
+   * `opencode` and `opencode-go` default to `x-opencode-session`, which OpenCode Go requires for routing and caching.
+   */
+  sessionHeader?: string
   /** Provider-neutral pi-ai reasoning level. */
   reasoning?: ModelThinkingLevel
   /** Positive safe integer token budgets used by reasoning providers that support them. */
@@ -335,6 +340,7 @@ const profile = z.object({
   defaultMaxTokens: z.number().step(1).min(1).default(DEFAULT_MAX_TOKENS),
   defaultInput: z.array(z.union(MODALITIES)).default([...DEFAULT_INPUT]),
   headers: z.dict(z.string()),
+  sessionHeader: z.string(),
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
   cacheRetention: z.union(['none', 'short', 'long']),
@@ -385,6 +391,15 @@ function rejectRemovedFields(provider: string, source: PiAiProviderProfile): voi
   }
 }
 
+/**
+ * Session headers that a route's provider requires: OpenCode Go refuses requests that do not name their conversation in
+ * `x-opencode-session` (https://opencode.ai/docs/console/go).
+ */
+const DEFAULT_SESSION_HEADERS: Readonly<Record<string, string>> = {
+  'opencode': 'x-opencode-session',
+  'opencode-go': 'x-opencode-session',
+}
+
 /** Reject a profile header that Fetch cannot put on a provider request. */
 function assertValidHeaders(provider: string, headers: Readonly<Record<string, string>> | undefined): void {
   for (const [name, value] of Object.entries(headers ?? {})) {
@@ -426,6 +441,10 @@ export function resolveProfiles(
       throw new Error(`llm-pi-ai: provider "${provider}" has an empty displayName`)
     }
     assertValidHeaders(provider, source.headers)
+    if (source.sessionHeader !== undefined) {
+      if (source.sessionHeader.length === 0) throw new Error(`llm-pi-ai: provider "${provider}" has an empty sessionHeader`)
+      assertValidHeaders(provider, { [source.sessionHeader]: 'session' })
+    }
     const streamIdleTimeoutMs = source.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS
     if (!Number.isFinite(streamIdleTimeoutMs)
       || streamIdleTimeoutMs <= 0
@@ -504,6 +523,8 @@ export function resolveProfiles(
       requestImageMaxBytes,
       retryPolicy: resolveRetryPolicy(retryPolicy, `llm-pi-ai: provider "${provider}" retryPolicy`),
       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
+      ...(rest.sessionHeader ?? DEFAULT_SESSION_HEADERS[provider]) === undefined
+        ? {} : { sessionHeader: rest.sessionHeader ?? DEFAULT_SESSION_HEADERS[provider] },
       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),
       modelErrors: catalog?.modelErrors ?? new Map(),
