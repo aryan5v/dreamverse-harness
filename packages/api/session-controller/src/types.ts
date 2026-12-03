@@ -184,6 +184,8 @@ export interface SessionSummary {
   readonly parentSessionId?: SessionId
   readonly origin?: 'subagent'
   readonly cwd?: string
+  /** Registered operator driving the Session, when its header names one. */
+  readonly operator?: string
   readonly projections?: SessionProjectionHints
 }
 
@@ -285,12 +287,21 @@ export interface SessionCreateRequest {
   readonly cwd?: string
   readonly sessionId?: SessionId
   readonly agentPreset?: string
+  /**
+   * Registered operator id (`ctx.agents.registerOperator`) that drives the
+   * conversation instead of the default agent loop. Mutually exclusive with
+   * {@link agentPreset}; the Host persists it in the Session's `agentPreset`
+   * header under the reserved `operator:` prefix.
+   */
+  readonly operator?: string
 }
 
 /** Session creation response value. */
 export interface SessionCreateValue {
   readonly sessionId: SessionId
   readonly agentPreset?: string
+  /** Operator id the Session was created with, when it names one. */
+  readonly operator?: string
 }
 
 /** Session model-selection request. */

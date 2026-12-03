@@ -445,6 +445,61 @@ describe('ApiSession create or adoption', () => {
     expect(resume).toHaveBeenCalledWith(expect.objectContaining({ resumeSessionId: meta.id }))
   })
 
+  it('forwards the persisted operator selection when resolving a cold Session', async () => {
+    const { ctx, agents } = await harness()
+    const meta = { ...header('stored-operator'), agentPreset: 'operator:claude-code' }
+    const events = [{
+      type: 'agent-preset/selected',
+      seq: 0,
+      time: 1,
+      data: { agentPreset: 'operator:claude-code' },
+    }] as SessionEvent[]
+    providePersistence(ctx, {
+      list: () => Promise.resolve([meta]),
+      inspect: () => Promise.resolve({ meta, events }),
+    })
+    const resumed = {
+      id: meta.id,
+      session: {
+        id: meta.id,
+        header: meta,
+        snapshotEvents: () => events,
+        eventAt: (seq: number) => events[seq],
+        seq: events.length,
+      },
+      status: 'idle',
+      ctx,
+    } as unknown as Agent
+    const resume = vi.spyOn(ctx.agents, 'resume').mockResolvedValue({
+      agent: resumed,
+      dispose: () => Promise.resolve(),
+    })
+
+    await expect(agents.resolveAgent(meta.id)).resolves.toEqual({ agent: resumed })
+    expect(resume).toHaveBeenCalledWith(expect.objectContaining({
+      resumeSessionId: meta.id,
+      agentPreset: 'operator:claude-code',
+    }))
+  })
+
+  it('resumes a persisted Session that names no preset without an agentPreset', async () => {
+    const { ctx, agents } = await harness()
+    const meta = header('stored-plain')
+    providePersistence(ctx, {
+      list: () => Promise.resolve([meta]),
+      inspect: () => Promise.resolve({ meta, events: [] }),
+    })
+    const resumed = unpublishedAgent(ctx, meta)
+    const resume = vi.spyOn(ctx.agents, 'resume').mockResolvedValue({
+      agent: resumed,
+      dispose: () => Promise.resolve(),
+    })
+
+    await expect(agents.ensureSession(meta.id, '/workspace', true)).resolves.toBe(resumed)
+    expect(resume).toHaveBeenCalledOnce()
+    expect(resume.mock.calls[0]?.[0]).not.toHaveProperty('agentPreset')
+  })
+
   it('rejects an ownership race before resume and a persisted cwd conflict', async () => {
     const child = await harness()
     const childMeta = header('resume-child-race')

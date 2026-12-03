@@ -42,6 +42,20 @@ await handle.dispose()   // stops the loop, unregisters, removes the session, un
 
 `AgentOptions` 提供初始提供方／模型路由、可选的由适配器定义的 `reasoningEffort`，以及可选的正数 `maxTokens` 输出上限。循环会校验确切模型的推理（reasoning）支持、解析适配器默认值、把生效值记录在请求头中，并将它们应用到每个对话请求。可选的 `setup(agentCtx, agent)` 回调会在 agent 发布之前组合其作用域世界：`agentCtx` 拥有注册，显式的未发布 Agent 则提供其 Session；Context 不含反向 Agent 属性。作用域工具、提示词段与监听器在任何创建公告之前就已存在。Setup 只做组合：创建完成后才能驱动 agent。
 
+### 在 operator 上运行对话
+
+`setFactory` 仍是默认驱动器。自行驱动对话的插件——例如 Claude Code 之类的外部 harness——用 `registerOperator(id, factory)` 按 id 注册替代工厂，并用 `operators()` 列出已注册的 id。每个对话的选择是持久化的，且不改变 Session 格式：`agentPresetForOperator(id)` 构造由既有 `agentPreset` 头携带的保留值 `operator:<id>`，`create`/`resume` 会把指名它的对话路由到该 operator，而不是默认工厂。`resume` 需要调用方传入持久化的值（`ResumeAgentOptions.agentPreset`），以便恢复的对话回到其创建时所用的 operator；指名未注册 operator 的值会直接失败，而不会静默回退。返回的 disposer 会移除该注册，须由调用方的 `ctx.effect` 拥有。
+
+```text
+ctx.effect(() => ctx.agents.registerOperator('claude-code', operatorFactory))
+await ctx.agents.create({
+  sessionId,
+  meta: { cwd, agentPreset: agentPresetForOperator('claude-code') },
+})
+```
+
+session controller 通过 `SessionCreateRequest.operator` 传递同一选择，将其持久化，并在 `SessionCreateValue.operator` 与 `SessionSummary.operator` 中回读。
+
 ### 驱动 agent 的对话
 
 句柄的方法把带标识的 user 角色消息路由进 agent 的收件箱。`followup()` 排队一条普通的下一个轮次提示词并唤醒驱动器；`steer()` 提交下一步输入并唤醒它；`inject()` 添加面向模型的上下文但不唤醒驱动器，因此它落在下一个被接纳的步骤中。`cancel(cause)` 中止当前活动，并在未设置 `keepInbox` 时清除待处理工作；`whenIdle()` 会在整个 agent 达到完全停稳后完成。
@@ -94,7 +108,7 @@ await handle.agent.whenIdle()
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：`AgentRegistry`、工厂槽位、发起方作用域、`CreateAgentOptions`/`ResumeAgentOptions` |
+| [`src/index.ts`](src/index.ts) | 插件入口：`AgentRegistry`、工厂槽位与 operator 注册表、发起方作用域、`CreateAgentOptions`/`ResumeAgentOptions` |
 | [`src/runtime-types.ts`](src/runtime-types.ts) | `Agent`、结构化 `Inbox`、`AgentStatus` 与 `agent/*` 事件声明 |
 | [`src/types.ts`](src/types.ts) | `AgentOptions`、取消原因与收件箱投影词汇 |
 | [`src/dispatch.ts`](src/dispatch.ts) | `agentEvents` 融合分发器与 `assembleContextFor(agent)` |
@@ -177,6 +191,7 @@ await handle.agent.whenIdle()
 - **创建监听器共享初始化生命周期。** `agent/created` 监听器不得等待 `agent.whenIdle()` 或自身所有者的 dispose：这些操作要等待创建完成。所需的异步工具与提示词安装完成后，监听器才可返回。
 - **`cancel()` 默认清空收件箱**：它会中止正在处理的轮次以及排队和 steering 工作；`cancel(cause, { keepInbox: true })` 只中止轮次并保留待处理项，且不存在让轮次继续运行、只中止步骤的操作。
 - **每条附加 `UserMessage` 恰好携带一个 `MessageSource`**：多个插件合并到一条消息上的贡献会归入同一来源，因此该消息无法列出多个生产者。
+- **operator 恢复需要持久化的选择**：`resume` 依据调用方传入的 `agentPreset` 值路由；省略该 Session 持久化值的调用方会在默认工厂上恢复，因此每条恢复路径都必须读取并转发它。
 
 <a id="dev-note"></a>
 ### 开发备注

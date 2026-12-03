@@ -42,6 +42,20 @@ await handle.dispose()   // stops the loop, unregisters, removes the session, un
 
 `AgentOptions` supplies the initial provider/model route, optional adapter-owned `reasoningEffort`, and optional positive `maxTokens` output cap. The loop validates exact-model reasoning support, resolves adapter defaults, records the effective values in the request header, and applies them to each conversation request. An optional `setup(agentCtx, agent)` callback composes the agent's scoped world before it is published: `agentCtx` owns registrations, while the explicit unpublished Agent provides its Session; the Context has no reverse Agent property. Scoped tools, prompt sections, and listeners exist before any creation announcement. Setup is composition-only: drive the agent only after creation resolves.
 
+### Run a conversation on an operator
+
+`setFactory` stays the default driver. A plugin that drives the conversation itself — an external harness such as Claude Code — registers an alternative factory under an id with `registerOperator(id, factory)` and lists the registered ids with `operators()`. The per-conversation choice is durable without a Session format change: `agentPresetForOperator(id)` builds the reserved `operator:<id>` value carried by the existing `agentPreset` header, and `create`/`resume` route a conversation naming it to that operator instead of the default factory. `resume` needs the persisted value (`ResumeAgentOptions.agentPreset`) so a resumed conversation returns to the operator it was created with; a value naming an unregistered operator rejects instead of silently falling back. The returned disposer removes the registration and must be owned by the caller's `ctx.effect`.
+
+```text
+ctx.effect(() => ctx.agents.registerOperator('claude-code', operatorFactory))
+await ctx.agents.create({
+  sessionId,
+  meta: { cwd, agentPreset: agentPresetForOperator('claude-code') },
+})
+```
+
+The session controller threads the same choice through `SessionCreateRequest.operator`, persists it, and reports it back in `SessionCreateValue.operator` and `SessionSummary.operator`.
+
 ### Drive an agent's conversation
 
 The handle's methods route identified user-role messages into the agent's inbox. `followup()` queues an ordinary next-turn prompt and wakes the driver; `steer()` submits next-step input and wakes it; `inject()` adds model-facing context without waking the driver, so it lands in the next admitted step. `cancel(cause)` aborts the active activity and, unless `keepInbox` is set, clears pending work; `whenIdle()` resolves after the whole agent reaches quiescence.
@@ -94,7 +108,7 @@ The package is built on one separation: the public `Agent` surface and registry 
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `AgentRegistry`, factory slot, initiator scope, `CreateAgentOptions`/`ResumeAgentOptions` |
+| [`src/index.ts`](src/index.ts) | Plugin entry: `AgentRegistry`, factory slot and operator registry, initiator scope, `CreateAgentOptions`/`ResumeAgentOptions` |
 | [`src/runtime-types.ts`](src/runtime-types.ts) | `Agent`, structural `Inbox`, `AgentStatus`, and the `agent/*` event declarations |
 | [`src/types.ts`](src/types.ts) | `AgentOptions`, cancellation causes, and inbox projection vocabulary |
 | [`src/dispatch.ts`](src/dispatch.ts) | `agentEvents` fused dispatcher and `assembleContextFor(agent)` |
@@ -177,6 +191,7 @@ These limits define when this package needs special care. They are current packa
 - **Creation listeners share the initialization lifetime.** An `agent/created` listener must not await `agent.whenIdle()` or its own owner's disposal: those operations wait for creation to finish. Return only after required asynchronous tool and prompt installation completes.
 - **`cancel()` clears the inbox by default** — it aborts the in-flight turn plus queued and steering work; `cancel(cause, { keepInbox: true })` aborts only the turn and preserves pending items, and there is no step-only abort that keeps the turn running.
 - **Each additional `UserMessage` carries exactly one `MessageSource`** — contributions from several plugins merged onto one message collapse under one source, so the message cannot name several producers.
+- **Operator resume needs the persisted selection** — `resume` routes by the `agentPreset` value the caller passes; a caller that omits the Session's persisted value resumes on the default factory, so every resume path must read and forward it.
 
 <a id="dev-note"></a>
 ### Dev Note

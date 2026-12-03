@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { agentPresetForOperator, operatorFromAgentPreset } from '@deepseek-ai/dsh-agent'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type {
@@ -98,12 +99,15 @@ export class SessionCommandController {
 
   /**
    * Create or idempotently adopt one ordinary Session.
-   * @param request - requested identity, location, and Agent preset.
-   * @returns the Session identity and resolved preset when configured.
+   * @param request - requested identity, location, and Agent preset or operator.
+   * @returns the Session identity and resolved preset or operator when configured.
    */
   async create(request: SessionCreateRequest): Promise<SessionCreateValue> {
     if (request.workspaceId !== undefined && request.cwd !== undefined) {
       throw new RemoteError('gateway/bad-request', 'session.create accepts workspaceId or cwd, not both', {})
+    }
+    if (request.agentPreset !== undefined && request.operator !== undefined) {
+      throw new RemoteError('gateway/bad-request', 'session.create accepts agentPreset or operator, not both', {})
     }
     const sessionId = request.sessionId ?? brandString<SessionId>(`session-${randomUUID()}`)
     let workspace: Workspace | undefined
@@ -116,13 +120,18 @@ export class SessionCommandController {
       }
     }
     const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
+    // The operator selection shares the durable `agentPreset` field with the
+    // reserved `operator:` prefix, so one create path persists and later routes it.
+    const selection = request.operator === undefined
+      ? request.agentPreset
+      : agentPresetForOperator(request.operator)
     let adopted: Agent
     try {
       adopted = await this.agents.ensureSession(
         sessionId,
         cwd,
         request.sessionId !== undefined,
-        request.agentPreset,
+        selection,
       )
     } catch (error) {
       this.rejectCreation(sessionId, error)
@@ -139,7 +148,12 @@ export class SessionCommandController {
       }
     }
     const agentPreset = this.agents.presetForSession(adopted.session)
-    return { sessionId, ...(agentPreset === undefined ? {} : { agentPreset }) }
+    const operator = operatorFromAgentPreset(agentPreset)
+    return {
+      sessionId,
+      ...(agentPreset === undefined ? {} : { agentPreset }),
+      ...(operator === undefined ? {} : { operator }),
+    }
   }
 
   /**
