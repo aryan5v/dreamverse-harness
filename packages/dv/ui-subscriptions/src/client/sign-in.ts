@@ -1,8 +1,8 @@
 /**
- * The ChatGPT sign-in store. It drives the Remote `authorization` namespace of the authorization controller (PR #94,
- * `@deepseek-ai/dsh-api-authorization-controller`) through the minimal interface below, so the card does not import
- * the controller package. When the controller lands in this workspace, replace this file with its `SignInStore`; the
- * card reads only {@link ChatGptSignIn}.
+ * The ChatGPT sign-in store. It drives the Remote `authorization` namespace that
+ * `@deepseek-ai/dsh-api-authorization-controller` mounts in the browser, through the minimal interface below (a
+ * subset of the controller's `AuthorizationRemote`), so the card does not import the controller package. The card
+ * reads only {@link ChatGptSignIn}.
  *
  * @module @dv/ui-subscriptions/sign-in
  */
