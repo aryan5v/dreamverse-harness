@@ -9340,6 +9340,10 @@ importers:
         version: 18.3.1(react@18.3.1)
 
   packages/dv/ui-subscriptions:
+    dependencies:
+      '@deepseek-ai/dsh-api-authorization-controller':
+        specifier: workspace:*
+        version: link:../../api/authorization-controller
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

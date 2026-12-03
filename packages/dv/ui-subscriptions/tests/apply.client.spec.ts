@@ -23,22 +23,36 @@ function mount(authorization: unknown) {
   }
   const discoverModels = vi.fn(async () => ({ ok: true, value: [] }))
   const disposers: (() => void)[] = []
+  const effect = (register: () => (() => void) | undefined): void => {
+    const dispose = register()
+    if (dispose !== undefined) disposers.push(dispose)
+  }
   const ctx = {
     dvSubscriptions: registry,
     configForms: { get: (namespace: string) => { expect(namespace).toBe('llm-pi-ai'); return form } },
     remote: { credentials, llm: { discoverModels }, ...authorization === undefined ? {} : { authorization } },
-    effect: (register: () => unknown) => { const dispose = register(); if (typeof dispose === 'function') disposers.push(dispose as () => void) },
-  } as never
-  apply(ctx)
+    effect,
+    // The ChatGPT card waits for the `remote.authorization` namespace; a host without the controller never runs it.
+    inject: (names: string[], callback: (scope: unknown) => void) => {
+      expect(names).toEqual(['remote.authorization'])
+      if (authorization !== undefined) callback({ remote: { authorization }, effect })
+    },
+  }
+  apply(ctx as never)
   return { registry, form, credentials, discoverModels, disposers }
 }
 
 it('registers Claude, ChatGPT and OpenCode Go and disposes them', () => {
   const { registry, disposers } = mount(fakeRemote().remote)
   expect(inject).toContain('dvSubscriptions')
-  expect(registry.getSnapshot().map(card => card.id)).toEqual(['claude', 'chatgpt', 'opencode-go'])
+  expect(registry.getSnapshot().map(card => card.id)).toEqual(['claude', 'opencode-go', 'chatgpt'])
   for (const dispose of disposers) dispose()
   expect(registry.getSnapshot()).toEqual([])
+})
+
+it('leaves the ChatGPT card out on a host without the authorization controller', () => {
+  const { registry } = mount(undefined)
+  expect(registry.getSnapshot().map(card => card.id)).toEqual(['claude', 'opencode-go'])
 })
 
 it('connects Claude through the settings form and the credential service', async () => {
@@ -55,7 +69,7 @@ it('connects Claude through the settings form and the credential service', async
 
 it('checks and stores an OpenCode Go key through model discovery and the credential service', async () => {
   const { registry, discoverModels, credentials, form } = mount(undefined)
-  const opencode = registry.getSnapshot()[2]!
+  const opencode = registry.getSnapshot()[1]!
   const Panel = opencode.Panel
   render(createElement(Panel, { onChanged: () => {}, onClose: () => {} }))
   fireEvent.change(await screen.findByLabelText('API key'), { target: { value: 'oc-key' } })
@@ -71,7 +85,7 @@ it('checks and stores an OpenCode Go key through model discovery and the credent
 it('turns the ChatGPT route on once the host reports the sign-in authorized', async () => {
   const remote = fakeRemote()
   const { registry, form } = mount(remote.remote)
-  const Panel = registry.getSnapshot()[1]!.Panel
+  const Panel = registry.getSnapshot()[2]!.Panel
   render(createElement(Panel, { onChanged: () => {}, onClose: () => {} }))
   fireEvent.click(await screen.findByRole('button', { name: 'Sign in with ChatGPT' }))
   remote.state.signedIn = true
