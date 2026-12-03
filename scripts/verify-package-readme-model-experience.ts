@@ -52,6 +52,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/dv/ui-mcp-presets': { kind: 'none', reason: 'Shows MCP tool cards that add presets to the roster; the added servers own every model-facing tool.' },
   'packages/dv/ui-hardware': { kind: 'none', reason: 'Edits saved hardware workers and credentials; @dv/hardware and the generation providers own every model-facing contribution.' },
   'packages/mcp/mcp-bundle': { kind: 'none', reason: 'Composes the MCP server roster and its dashboard; the roster\'s servers own every model-facing contribution.' },
+  'packages/mcp/mcp-host': { kind: 'none', reason: 'Serves the bound session\'s existing tools to an external MCP client; the session and its tool registry own every model-facing contribution.' },
   'packages/client/ui-mcp-servers': { kind: 'none', reason: 'Edits the MCP server roster from the browser without adding model requests or Session events.' },
   'packages/experimental/voice-input-bundle': { kind: 'none', reason: 'Composes dictation and preparation plugins without adding any model-facing contribution.' },
   'packages/host/product-telemetry-otel': { kind: 'none', reason: 'The plugin exports explicit analytics records without contributing model context.' },
