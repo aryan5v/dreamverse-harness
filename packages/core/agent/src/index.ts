@@ -129,6 +129,14 @@ export interface ResumeAgentOptions {
   readonly parentAgent?: Agent
   /** Per-agent options (model, …). */
   readonly agentOptions?: AgentOptions
+  /**
+   * The conversation's persisted `agentPreset` value, read before resume so a
+   * conversation created with an operator ({@link AgentRegistry.registerOperator})
+   * routes back to that operator. Omit for a Session that names no operator. A
+   * value naming an operator that is not registered at resume time rejects
+   * rather than silently falling back to the default factory.
+   */
+  readonly agentPreset?: string
   /** Optional creation-only cancellation signal for persistence load/setup; detached before return. */
   readonly signal?: AbortSignal
   /**
@@ -207,6 +215,35 @@ const NO_FACTORY_MESSAGE = 'no agent factory registered (load an agent-loop plug
 const NO_INITIATOR_MESSAGE = 'no initiating agent is active'
 const DISPOSED_INITIATOR_MESSAGE = 'agent initiator scope is disposed'
 
+/**
+ * Reserved prefix that marks a durable `agentPreset` value as naming an
+ * operator registered through {@link AgentRegistry.registerOperator} rather
+ * than an Agent preset. The value lives in the existing
+ * `SessionHeader.agentPreset` field, so which driver a conversation runs on is
+ * durable without a Session format change.
+ */
+export const OPERATOR_PRESET_PREFIX = 'operator:'
+
+/**
+ * Build the durable selection value that routes a conversation to a registered operator.
+ * @param operator - registered operator id.
+ * @returns the `agentPreset` value persisted in the Session header.
+ */
+export function agentPresetForOperator(operator: string): string {
+  return `${OPERATOR_PRESET_PREFIX}${operator}`
+}
+
+/**
+ * Read the operator id named by a durable `agentPreset` value.
+ * @param agentPreset - persisted `agentPreset` header or projection value.
+ * @returns the operator id, or `undefined` when the value is absent or names an ordinary Agent preset.
+ */
+export function operatorFromAgentPreset(agentPreset: string | undefined): string | undefined {
+  if (agentPreset === undefined || !agentPreset.startsWith(OPERATOR_PRESET_PREFIX)) return undefined
+  const operator = agentPreset.slice(OPERATOR_PRESET_PREFIX.length)
+  return operator.length === 0 ? undefined : operator
+}
+
 /** All mutable lifecycle state for one exact registry entry. */
 interface AgentEntry {
   readonly id: SessionId
@@ -245,6 +282,7 @@ interface FactorySlot {
 export class AgentRegistry extends Service {
   private store = new Map<SessionId, AgentEntry>()
   private factory: FactorySlot | undefined
+  private readonly operatorFactories = new Map<string, FactorySlot>()
   private readonly initiators = new AsyncLocalStorage<Agent | undefined>()
   private readonly initiatorRuns = new AsyncLocalStorage<InitiatorRun>()
   private initiatorState: 'active' | 'closing' | 'disposed' = 'active'
@@ -373,6 +411,40 @@ export class AgentRegistry extends Service {
     return dispose
   }
 
+  /**
+   * Register a keyed agent operator: an alternative {@link AgentFactory} that a
+   * conversation selects through its durable `agentPreset` value
+   * ({@link agentPresetForOperator}). {@link setFactory}'s factory stays the
+   * default driver and handles every conversation that names no operator.
+   * Throws if the id is empty or already registered. Returns the disposer; a
+   * conversation that still names a disposed operator rejects on its next
+   * create/resume instead of silently falling back.
+   * @param id - operator id named by an `operator:<id>` selection.
+   * @param factory - the operator-owned factory {@link create}/{@link resume} delegate to.
+   * @returns the disposer that removes the operator registration. The exact
+   *   Cordis effect disposer (single-shot); a composite (generator) effect may
+   *   yield it directly — exact identity nests the teardown in order.
+   */
+  registerOperator(id: string, factory: AgentFactory): () => void {
+    if (id.length === 0) throw new Error('operator id must not be empty')
+    const dispose = this.ctx.effect(() => {
+      if (this.operatorFactories.has(id)) throw new Error(`operator "${id}" is already registered`)
+      const target = (factory as AgentFactory & { [symbols.original]?: AgentFactory })[symbols.original] ?? factory
+      this.operatorFactories.set(id, { target })
+      return () => { this.operatorFactories.delete(id) }
+    }, 'agents.registerOperator()')
+    // oxlint-disable-next-line typescript/no-misused-promises -- synchronous cleanup; direct return preserves disposer identity
+    return dispose
+  }
+
+  /**
+   * All registered operator ids, in registration order.
+   * @returns a fresh array; mutating it does not affect the registry.
+   */
+  operators(): string[] {
+    return [...this.operatorFactories.keys()]
+  }
+
   /** Return the active creation factory. */
   private requireFactory(): FactorySlot {
     if (this.factory === undefined) throw new Error(NO_FACTORY_MESSAGE)
@@ -380,7 +452,23 @@ export class AgentRegistry extends Service {
   }
 
   /**
-   * Create and publish a new agent through the registered factory.
+   * Resolve the factory slot for a conversation's durable driver selection.
+   * @param agentPreset - persisted `agentPreset` value (create metadata or resume input).
+   * @returns the selected operator's slot, or the default factory slot when no operator is named.
+   * @throws when the value names an operator that is not currently registered.
+   */
+  private factoryForAgentPreset(agentPreset: string | undefined): FactorySlot {
+    const operator = operatorFromAgentPreset(agentPreset)
+    if (operator === undefined) return this.requireFactory()
+    const slot = this.operatorFactories.get(operator)
+    if (slot === undefined) throw new Error(`agent operator "${operator}" is not registered`)
+    return slot
+  }
+
+  /**
+   * Create and publish a new agent through the factory selected by the
+   * conversation's durable `agentPreset` (an operator when it carries
+   * {@link OPERATOR_PRESET_PREFIX}), else the default factory.
    * Distinct from {@link register} (which records an already-constructed
    * agent): this constructs the agent and its session. Rejects if no factory is
    * registered or creation/setup fails. The resolved {@link AgentHandle} lets
@@ -394,22 +482,24 @@ export class AgentRegistry extends Service {
     // explicitly. This preserves AgentLoop's dependency origin while binding
     // its effects to ownerCtx; plain factories receive ownerCtx as an explicit
     // capability and need no Cordis tracker magic.
-    const { target } = this.requireFactory()
+    const { target } = this.factoryForAgentPreset(options.meta?.agentPreset)
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
     return Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
   }
 
   /**
-   * Load a persisted session and resume an agent on it through the registered
-   * factory. Rejects if no factory is registered; the factory rejects if
+   * Load a persisted session and resume an agent on it through the factory the
+   * conversation was created with: the operator named by
+   * `options.agentPreset` when present, else the default factory. Rejects if no
+   * factory is registered or the named operator is not; the factory rejects if
    * session persistence is not configured or persistence/setup fails.
-   * @param options - persisted identity, optional live parent, configuration, and setup.
+   * @param options - persisted identity, the persisted `agentPreset`, optional live parent, configuration, and setup.
    * @returns the handle after setup, rollback-covered publication, and loop start complete.
    */
   async resume(options: ResumeAgentOptions): Promise<AgentHandle> {
     const ownerCtx = this.ctx
-    const { target } = this.requireFactory()
+    const { target } = this.factoryForAgentPreset(options.agentPreset)
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
     return Reflect.apply(target.resume, receiver, [ownerCtx, options])

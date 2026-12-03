@@ -180,3 +180,74 @@ describe('session.create Agent preset identity', () => {
     expect(response.error.message).toContain('records no agent preset')
   })
 })
+
+describe('session.create operator identity', () => {
+  function operatorFactory(ctx: Context, calls: string[]): AgentFactory {
+    return {
+      async createAgent(_ownerCtx, options) {
+        calls.push('create')
+        const session = ctx.sessions.create(
+          options.sessionId,
+          options.meta === undefined ? {} : { meta: options.meta },
+        )
+        const agent = stubAgent(session)
+        ;(agent as { ctx?: Context }).ctx = ctx
+        await options.setup?.(ctx, agent)
+        const unregister = await ctx.agents.register(agent)
+        return { agent, dispose: async () => { await unregister() } }
+      },
+      async resume() {
+        calls.push('resume')
+        throw new Error('test harness has no persisted sessions')
+      },
+    }
+  }
+
+  it('routes creation to the requested operator and reports it back', async () => {
+    const { ctx, remote } = await harness(['standard'])
+    const calls: string[] = []
+    ctx.agents.registerOperator('claude-code', operatorFactory(ctx, calls))
+
+    const created = await remote.create({ sessionId: SessionId('op1'), operator: 'claude-code' })
+
+    expect(created).toMatchObject({
+      ok: true,
+      value: { sessionId: 'op1', operator: 'claude-code', agentPreset: 'operator:claude-code' },
+    })
+    expect(ctx.sessions.get(SessionId('op1'))?.header.agentPreset).toBe('operator:claude-code')
+    expect(calls).toEqual(['create'])
+  })
+
+  it('reads the operator of a Session from its summary', async () => {
+    const { ctx, remote } = await harness(['standard'])
+    ctx.agents.registerOperator('claude-code', operatorFactory(ctx, []))
+
+    await remote.create({ sessionId: SessionId('op2'), operator: 'claude-code' })
+    const listed = await remote.list({})
+
+    if (!listed.ok) throw new Error('list failed')
+    expect(listed.value.items.find(item => item.sessionId === 'op2')?.operator).toBe('claude-code')
+  })
+
+  it('rejects naming a preset and an operator together', async () => {
+    const { remote } = await harness(['standard'])
+
+    const response = await remote.create({
+      sessionId: SessionId('op3'),
+      agentPreset: 'standard',
+      operator: 'claude-code',
+    })
+
+    expect(response).toMatchObject({ ok: false, error: { code: 'gateway/bad-request' } })
+  })
+
+  it('fails a create whose operator is not registered', async () => {
+    const { remote } = await harness(['standard'])
+
+    const response = await remote.create({ sessionId: SessionId('op4'), operator: 'missing' })
+
+    expect(response).toMatchObject({ ok: false, error: { code: 'gateway/internal' } })
+    if (response.ok) throw new Error('unreachable')
+    expect(response.error.message).toContain('agent operator "missing" is not registered')
+  })
+})

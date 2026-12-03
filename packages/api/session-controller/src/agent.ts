@@ -2,7 +2,7 @@
 
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import { installModelSelection } from '@deepseek-ai/dsh-agent'
+import { installModelSelection, operatorFromAgentPreset } from '@deepseek-ai/dsh-agent'
 import type {
   Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection, ModelSelectionRef,
 } from '@deepseek-ai/dsh-agent'
@@ -375,13 +375,22 @@ export class ApiSessionAgentController {
 
   /**
    * Resolve the preset id and pre-publication Agent setup for a create or resume.
-   * @param presetId - requested preset or the configured default when omitted.
+   * A persisted selection naming a registered operator (`operator:<id>`) skips
+   * the preset roster entirely: the operator plugin composes its own Agent, and
+   * the value stays durable for the next resume.
+   * @param presetId - requested preset, operator selection, or the configured default when omitted.
    * @returns the resolved preset identity and Agent setup callback.
    */
   async composeAgent(presetId: string | undefined): Promise<{
     readonly agentPreset?: string
     readonly setup: AgentSetup
   }> {
+    if (presetId !== undefined && operatorFromAgentPreset(presetId) !== undefined) {
+      return {
+        agentPreset: presetId,
+        setup: (_agentCtx, agent) => { this.installSelection(agent) },
+      }
+    }
     const presets = this.ctx.get('agentPresets')
     if (presets === undefined) {
       return { setup: (_agentCtx, agent) => { this.installSelection(agent) } }
@@ -437,6 +446,7 @@ export class ApiSessionAgentController {
     return (await this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
+      ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       setup: composition.setup,
     })).agent
   }
@@ -469,6 +479,7 @@ export class ApiSessionAgentController {
         return (await this.ctx.agents.resume({
           resumeSessionId: sessionId,
           agentOptions: this.agentOptions(),
+          ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
           setup: composition.setup,
         })).agent
       } catch (error: unknown) {
