@@ -222,6 +222,11 @@
   white-space: nowrap;
 }
 
+.rowMeta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .rowMeta[data-align='end'] {
   align-items: flex-end;
 }

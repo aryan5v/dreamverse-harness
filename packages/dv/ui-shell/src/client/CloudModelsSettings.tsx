@@ -290,7 +290,10 @@ export function Connections({ providers: registry, connections, page, subscripti
               </span>
               <span className={css.rowMeta}>
                 <span className={css.metaLabel}>{text('类型', 'Serves')}</span>
-                <span>{[...provider.media.map(mediaName), ...chatIds.has(provider.id) ? [text('聊天', 'Chat')] : []].join(' · ')}</span>
+                {(() => {
+                  const serves = [...provider.media.map(mediaName), ...chatIds.has(provider.id) ? [text('聊天', 'Chat')] : []].join(' · ')
+                  return <span title={serves}>{serves}</span>
+                })()}
               </span>
               <span className={css.rowMeta}>
                 <span className={css.metaLabel}>{text('已启用', 'In picker')}</span>
