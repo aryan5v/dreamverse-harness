@@ -358,10 +358,11 @@
         preferredOptions:
           llm-pi-ai/openai-codex: device_code
 
-# Bring your harness: external agent harnesses (Claude Code) can run a conversation as its operator. mcp-host serves the
-# conversation's dv_* tools to the harness over loopback MCP with a per-conversation token; operator-external registers
-# one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN credential (the Claude
-# subscription card) or, when it is unset, the user's own Claude Code login.
+# Bring your harness: external agent harnesses (Claude Code, Codex) can run a conversation as its operator. mcp-host
+# serves the conversation's dv_* tools to the harness over loopback MCP with a per-conversation token; operator-external
+# registers one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN credential (the
+# Claude subscription card) or, when it is unset, the user's own Claude Code login. Codex reuses the user's own Codex
+# login or its configured CODEX_HOME.
 - insert:
     - id: mcp-host
       name: '@deepseek-ai/dsh-mcp-host'
@@ -369,6 +370,8 @@
       name: '@deepseek-ai/dsh-external-harness'
     - id: external-harness-claude
       name: '@deepseek-ai/dsh-external-harness-claude'
+    - id: external-harness-codex
+      name: '@deepseek-ai/dsh-external-harness-codex'
     - id: operator-external
       name: '@deepseek-ai/dsh-operator-external'
 
