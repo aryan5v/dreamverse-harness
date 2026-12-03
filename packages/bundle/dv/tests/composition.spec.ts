@@ -154,6 +154,24 @@ describe('DreamVerse bundle composition', () => {
     }
   })
 
+  it('offers the Codex sign-in flow to the browser with the device code preferred', () => {
+    type PatchEntry = { id?: string; insert?: Row[] }
+    const patch = yaml.load(
+      readFileSync(fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)), 'utf8'),
+      { schema: entryListSchema },
+    ) as PatchEntry[]
+
+    const row = patch.flatMap(entry => entry.insert ?? []).find(candidate => candidate.id === 'authorization-controller')
+    expect(row).toEqual({
+      id: 'authorization-controller',
+      name: '@deepseek-ai/dsh-api-authorization-controller',
+      config: {
+        flows: ['llm-pi-ai/openai-codex'],
+        preferredOptions: { 'llm-pi-ai/openai-codex': 'device_code' },
+      },
+    })
+  })
+
   it('pins the definition of the shot render tool that the agent sees', async () => {
     const { ctx, dispose } = await bootBundle()
     disposers.push(dispose)

@@ -338,6 +338,18 @@
       groq:
         apiKeyEnv: GROQ_API_KEY
 
+# ChatGPT (Codex) subscription sign-in over the `authorization` Remote. llm-pi-ai already registers the flow and the
+# route; this row lets a browser reach that one flow. Browser login waits on the Host's loopback, so the device code is
+# preferred, and Anthropic's subscription login stays unlisted.
+- insert:
+    - id: authorization-controller
+      name: '@deepseek-ai/dsh-api-authorization-controller'
+      config:
+        flows:
+          - llm-pi-ai/openai-codex
+        preferredOptions:
+          llm-pi-ai/openai-codex: device_code
+
 - id: agent-default-model
   config:
     provider: !!js process.env.DV_AGENT_PROVIDER || 'deepseek-local'
