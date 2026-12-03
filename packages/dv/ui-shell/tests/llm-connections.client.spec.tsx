@@ -110,7 +110,8 @@ it('registers the connections header and the model table footer in the Models se
     inject: (_services: string[], fn: (scope: unknown) => void) => { fn(scope) },
   } as never
   applyCloudModelsSettings(ctx)
-  expect(Object.keys(provided)).toEqual(['dvCloudModels'])
+  expect(Object.keys(provided)).toEqual(['dvCloudModels', 'dvSubscriptions'])
+  expect(registrations[0]!.inject()).toHaveProperty('subscriptions', provided['dvSubscriptions'])
   expect(registrations.map(entry => entry.name)).toEqual(['settings.models.header', 'settings.models.footer'])
   const header = registrations[0]!.inject() as {
     source: { mediaCatalog: (signal: AbortSignal) => Promise<unknown>; llmCatalog: () => Promise<unknown> }

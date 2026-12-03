@@ -386,6 +386,7 @@
       "@dv/ui-reactor": ["./packages/dv/ui-reactor/src/index.ts"],
       "@dv/ui-skills": ["./packages/dv/ui-skills/src/index.ts"],
       "@dv/ui-style": ["./packages/dv/ui-style/src/index.ts"],
+      "@dv/ui-subscriptions": ["./packages/dv/ui-subscriptions/src/index.ts"],
       "@dv/ui-text-node": ["./packages/dv/ui-text-node/src/index.ts"],
       "@dv/ui-kit": ["./packages/dv/ui-kit/src/index.ts"],
       "@dv/ui-location": ["./packages/dv/ui-location/src/index.ts"],
