@@ -111,7 +111,7 @@ it('registers the connections header and the model table footer in the Models se
   } as never
   applyCloudModelsSettings(ctx)
   expect(Object.keys(provided)).toEqual(['dvCloudModels'])
-  expect(registrations.map(entry => entry.id)).toEqual(['dv-models-page', 'dv-cloud-models'])
+  expect(registrations.map(entry => entry.name)).toEqual(['settings.models.header', 'settings.models.footer'])
   const header = registrations[0]!.inject() as {
     source: { mediaCatalog: (signal: AbortSignal) => Promise<unknown>; llmCatalog: () => Promise<unknown> }
   }

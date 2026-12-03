@@ -125,7 +125,7 @@ export function applyCloudModelsSettings(ctx: Context): void {
       },
     }
     scope.effect(() => scope.slots.inject('settings.models.header', () => scope.slots.register({
-      name: 'settings.models.header', id: 'dv-models-page', order: 0,
+      name: 'settings.models.header',
       inject: () => ({ source: defaults, providers, connections, readiness }),
     }, ModelsPage)), 'ui-shell: models page')
     scope.effect(() => scope.slots.inject('settings.models.footer', () => scope.slots.register({
