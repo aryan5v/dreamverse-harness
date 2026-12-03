@@ -26,6 +26,7 @@
  * @module dsh-llm-pi-ai/adapter
  */
 
+import { randomUUID } from 'node:crypto'
 import type {
   Api,
   AuthContext,
@@ -499,8 +500,8 @@ export class PiAiAdapter extends LlmAdapter {
         // Harness-owned and therefore win collisions.
         headers: requestHeaders({
           ...profile.headers,
-          ...profile.sessionHeader === undefined || options.sessionId === undefined
-            ? {} : { [profile.sessionHeader]: String(options.sessionId) },
+          ...profile.sessionHeader === undefined
+            ? {} : { [profile.sessionHeader]: options.sessionId === undefined ? randomUUID() : String(options.sessionId) },
         }),
       })
       const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]()

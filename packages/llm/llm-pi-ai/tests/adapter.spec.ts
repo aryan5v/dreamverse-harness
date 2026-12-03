@@ -440,13 +440,22 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.headers[0]?.['user-agent']).toBe(userAgent())
   })
 
-  it('sends the conversation session id in the profile session header, and omits it without a session', async () => {
-    const server = await mockServer([{ events: textEvents }, { events: textEvents }])
+  it('sends the conversation session id in the profile session header, and a fresh id for a request without a session', async () => {
+    const server = await mockServer([{ events: textEvents }, { events: textEvents }, { events: textEvents }])
     const ctx = await harness(server.url, { sessionHeader: 'x-opencode-session' })
     await assemble(ctx, { model: 'deepseek-v4-flash', messages: [], sessionId: 'conversation-1' as never })
     await assemble(ctx, { model: 'deepseek-v4-flash', messages: [] })
+    await assemble(ctx, { model: 'deepseek-v4-flash', messages: [] })
     expect(server.headers[0]?.['x-opencode-session']).toBe('conversation-1')
-    expect(server.headers[1]?.['x-opencode-session']).toBeUndefined()
+    expect(server.headers[1]?.['x-opencode-session']).toMatch(/^[0-9a-f-]{36}$/)
+    expect(server.headers[2]?.['x-opencode-session']).not.toBe(server.headers[1]?.['x-opencode-session'])
+  })
+
+  it('sends no session header for a route without one', async () => {
+    const server = await mockServer([{ events: textEvents }])
+    const ctx = await harness(server.url, {})
+    await assemble(ctx, { model: 'deepseek-v4-flash', messages: [], sessionId: 'conversation-1' as never })
+    expect(server.headers[0]?.['x-opencode-session']).toBeUndefined()
   })
 
   it('forwards common stream options and profile reasoning', async () => {

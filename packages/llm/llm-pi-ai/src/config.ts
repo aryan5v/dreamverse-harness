@@ -151,8 +151,9 @@ export interface PiAiProviderProfile {
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
   /**
-   * Request header that carries the conversation's stable session id on every request of that conversation. Routes
-   * `opencode` and `opencode-go` default to `x-opencode-session`, which OpenCode Go requires for routing and caching.
+   * Request header that carries the conversation's stable session id on every request of that conversation; a request
+   * without a session, such as an image inspection, carries a fresh random id. Routes `opencode` and `opencode-go`
+   * default to `x-opencode-session`, which OpenCode Go requires on every request for routing and caching.
    */
   sessionHeader?: string
   /** Provider-neutral pi-ai reasoning level. */
