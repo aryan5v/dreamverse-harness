@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
-import { SkillsPage } from '../src/client/SkillsPage.tsx'
+import { SkillsPage, SkillsPanelIcon } from '../src/client/SkillsPage.tsx'
 
 afterEach(() => { cleanup(); document.documentElement.lang = '' })
 
