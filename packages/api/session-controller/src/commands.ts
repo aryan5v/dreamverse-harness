@@ -343,7 +343,9 @@ export class SessionCommandController {
     const agent = await this.resolveAgent(request.sessionId)
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
     const selection = this.agents.selectionFor(agent).current
-    if (!routeServed(this.ctx, selection.provider)) {
+    // An operator session runs on an external harness that owns its model; the DSH model selection does not serve it.
+    const onOperator = operatorFromAgentPreset(this.agents.presetForSession(agent.session)) !== undefined
+    if (!onOperator && !routeServed(this.ctx, selection.provider)) {
       throw new RemoteError(
         'session/model-unavailable',
         `no adapter serves provider "${selection.provider}"; select a model for this session`,
@@ -358,7 +360,7 @@ export class SessionCommandController {
     const hasImage = request.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {
       try {
-        if (hasImage) {
+        if (hasImage && !onOperator) {
           const current = this.agents.selectionFor(agent).current
           const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
           if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {

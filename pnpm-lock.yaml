@@ -2165,6 +2165,18 @@ importers:
       '@deepseek-ai/dsh-api-authorization-controller':
         specifier: workspace:*
         version: link:../../api/authorization-controller
+      '@deepseek-ai/dsh-external-harness':
+        specifier: workspace:*
+        version: link:../../external/external-harness
+      '@deepseek-ai/dsh-external-harness-claude':
+        specifier: workspace:*
+        version: link:../../external/external-harness-claude
+      '@deepseek-ai/dsh-mcp-host':
+        specifier: workspace:*
+        version: link:../../mcp/mcp-host
+      '@deepseek-ai/dsh-operator-external':
+        specifier: workspace:*
+        version: link:../../external/operator-external
       '@dv/api':
         specifier: workspace:*
         version: link:../../dv/api
