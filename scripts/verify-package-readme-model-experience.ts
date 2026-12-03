@@ -233,6 +233,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/workflow/workflow': { kind: 'indirect', reason: 'The service delegates parent and child model rendering to its consumer and engine.' },
   'packages/external/external-harness': { kind: 'none', reason: 'The registry records provider implementations; each provider and the operator consumer own every model-facing event.' },
   'packages/external/external-harness-claude': { kind: 'indirect', reason: 'The provider translates Agent SDK messages into the normalized external-harness event union; the operator owns every Session event and model-visible record.' },
+  'packages/external/external-harness-opencode': { kind: 'indirect', reason: 'The provider translates OpenCode server events into the normalized external-harness event union; the operator owns every Session event and model-visible record.' },
   'packages/external/operator-external': { kind: 'indirect', reason: 'The operator records a harness turn as ordinary Session events; no DSH model request is assembled from them.' },
   'packages/bundle/dv': { kind: 'indirect', reason: 'The bundle composes the DreamVerse plugins; the tools, the project prompt section, the mention context, and the skills they mount own every model request.' },
   'packages/dv/api': { kind: 'indirect', reason: 'The routes record view gestures as user records; @dv/project decides what the model learns about them.' },

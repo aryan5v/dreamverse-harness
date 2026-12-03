@@ -42,6 +42,7 @@
       "@deepseek-ai/dsh-deepseek-account/types": ["./packages/credentials/deepseek-account/src/types.ts"],
       "@deepseek-ai/dsh-external-harness": ["./packages/external/external-harness/src"],
       "@deepseek-ai/dsh-external-harness-claude": ["./packages/external/external-harness-claude/src"],
+      "@deepseek-ai/dsh-external-harness-opencode": ["./packages/external/external-harness-opencode/src"],
       "@deepseek-ai/dsh-operator-external": ["./packages/external/operator-external/src"],
       "@deepseek-ai/dsh-experimental-speech-to-text": ["./packages/experimental/speech-to-text/src/index.ts"],
       "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice": ["./packages/experimental/speech-to-text-sensevoice/src/index.ts"],

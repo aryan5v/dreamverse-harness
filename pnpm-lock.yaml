@@ -2171,6 +2171,9 @@ importers:
       '@deepseek-ai/dsh-external-harness-claude':
         specifier: workspace:*
         version: link:../../external/external-harness-claude
+      '@deepseek-ai/dsh-external-harness-opencode':
+        specifier: workspace:*
+        version: link:../../external/external-harness-opencode
       '@deepseek-ai/dsh-mcp-host':
         specifier: workspace:*
         version: link:../../mcp/mcp-host
@@ -10734,6 +10737,28 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: 0.3.263
         version: 0.3.263(@anthropic-ai/sdk@0.123.0(zod@4.4.3))(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))(zod@4.4.3)
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@deepseek-ai/dsh-external-harness':
+        specifier: workspace:*
+        version: link:../external-harness
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+
+  packages/external/external-harness-opencode:
+    dependencies:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
