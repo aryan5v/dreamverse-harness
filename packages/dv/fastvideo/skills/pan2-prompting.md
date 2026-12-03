@@ -1,13 +1,13 @@
-# FastPAN2 prompts (PAN 2 structured captions)
+# PAN 2 and FastPAN2 prompts (structured captions)
 
-FastPAN2 is the 8-step distilled FastVideo student of PAN 2 (MBZUAI IFM). It shares PAN 2's prompt requirements. PAN 2 was trained on structured captions serialized as one-line JSON; free-text prompts render noticeably worse. Always write the prompt as the structured caption below.
+PAN 2 (MBZUAI IFM) and FastPAN2, its 8-step distilled FastVideo student, share one prompt format. PAN 2 was trained on structured captions serialized as one-line JSON; free-text prompts render noticeably worse. Always write the prompt as the structured caption below.
 
 ## Model facts
 
-- Task `t2v` only on this deployment: text in, one continuous shot out. No reference, first-frame or last-frame input.
+- Tasks `t2v` (text alone) and `i2v` (the shot starts from one `first_frame` image). No reference or last-frame input. One continuous shot out.
 - 1248×704 (16:9), 24 fps. Durations 5 to 20 s; read the exact choices from `dv_models_get`. Write every time range for the duration you pass as `duration_sec`.
-- Video only. It produces no sound; never ask for dialogue, music or sound effects.
-- Guidance is distilled in: send no negative prompt and no quality-stack words.
+- Video only. Neither model produces sound; never ask for dialogue, music or sound effects.
+- `fastpan2` renders in 8 steps with guidance distilled in, which makes it fast enough for drafts and iteration. `pan2` is the 50-step base model with classifier-free guidance and its built-in negative prompt, which makes it much slower but slightly more faithful; use it for final hero shots when time allows. Never write a negative prompt or quality-stack words for either.
 
 ## Caption format
 
@@ -17,7 +17,7 @@ Send exactly one JSON object, serialized on one line (no line breaks, compact se
 2. `lighting`: light source, direction and color, and how it falls on the subject.
 3. `perspective_view`: viewpoint, framing and the single connected camera path.
 4. `subjects_lifecycle`: an array of `{"subject_id":"<|Subject1|>","display_name":"…","subject_attribute":"…"}` for each actor or key object, numbered `<|Subject1|>`, `<|Subject2|>` in order. `subject_attribute` fixes the stable look: age range, build, clothing, materials and colors. Use an empty array for a scene without a tracked subject. Do not declare incidental scenery.
-5. `init_frame_visual_description`: one paragraph describing only the still first frame: positions, poses, orientation, setting, foreground and background, materials and light. No future action, no camera travel and no subject IDs in this field.
+5. `init_frame_visual_description`: one paragraph describing only the still first frame: positions, poses, orientation, setting, foreground and background, materials and light. No future action, no camera travel and no subject IDs in this field. For `i2v`, describe exactly what the first-frame image shows and nothing it does not show.
 6. `events`: an array of 1 to 3 phases for 5 s (up to 4 or 5 for 15 to 20 s), each `{"event_index":0,"time_range_sec":"0 to 2","event_description":"…","camera_motion":[{"time_range_sec":"0 to 2","camera_motion":["static"]}],"contained_actions":[{"time_range_sec":"0.2 to 2","action":"<|Subject1|> …"}]}`. Events are contiguous from `0` to the full duration, with at most one decimal place. Every action string starts with its performer's exact subject ID. Subject IDs appear only in `subjects_lifecycle` and action strings.
 7. `quality`: `{"video_quality":"…","text_logos_overlays":null,"artifacts":null}`. `video_quality` is one short sentence about the finish that matches the medium, such as crisp product detail or soft film grain. Keep `artifacts` null.
 
@@ -37,6 +37,14 @@ Write English for all descriptive text. Keep the whole caption under about 1,000
 - Describe materials and light concretely instead of "8k, ultra detailed, masterpiece".
 - Avoid on-screen text, logos, captions and watermarks; the model does not render text reliably, so add titles and logos in editing and keep `text_logos_overlays` null.
 - Avoid real, identifiable people, gore and medical or violent imagery. A safety guardrail checks every prompt and video and can reject borderline but harmless requests; if a render is blocked, soften the wording rather than retrying it unchanged.
+
+## Image to video
+
+- The `first_frame` image is the shot's first frame, scaled to cover 1248×704 and center cropped; compose or crop it to 16:9 so nothing important is lost.
+- Base `init_frame_visual_description` and `subjects_lifecycle` only on what is visible in the image, in the same words you would use to describe it; do not invent off-frame subjects.
+- Continue plausibly from that state: the first event begins from the pose and camera position in the image.
+- FastPAN2 can show a small visible jump from the image to the first generated frame. Keep the first half second calm: a static or slow camera and a gentle start to the action, then the main motion.
+- To continue a shot, pass the previous shot's last still as `first_frame` with `continue_from`, and describe that still.
 
 ## Template (5 s)
 

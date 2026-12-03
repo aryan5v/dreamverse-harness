@@ -67,6 +67,8 @@ Pika H3 Flex 以 `pika-h3-flex` 注册 `t2v`、`i2v`、`l2v`、`fl2v` 和 `ref2v
 | [`src/fasth3.ts`](src/fasth3.ts) | `FASTH3`（本插件为 MiniMax H3 提供的任务），以及 `assignFasth3ReferenceLabels`：分配 MiniMax H3 的参考标签 |
 | [`skills/fasth3-reference-prompting.md`](skills/fasth3-reference-prompting.md) | `fasth3` 在任务 `ref2v` 下的 skill 正文：DreamVerse 对接说明，后接原样复制的 MiniMax-H3 官方全参考提示词指南 |
 | [`skills/fasth3-text-prompting.md`](skills/fasth3-text-prompting.md) | `fasth3` 在任务 `t2v` 下的 skill 正文：DreamVerse 对接说明，后接原样复制的 MiniMax-H3 官方提示词指南（T2VA / I2VA / FL2VA / L2VA） |
+| [`src/pan2.ts`](src/pan2.ts) | `PAN2` 与 `FASTPAN2`：插件为 PAN 2 和 FastPAN2 提供的任务：`t2v` 与首帧 `i2v` |
+| [`skills/pan2-prompting.md`](skills/pan2-prompting.md) | `pan2` 与 `fastpan2` 在任务 `t2v` 和 `i2v` 下的 skill 正文：PAN 2 的单行 JSON 字幕格式、镜头标签与主体 ID、首帧规则、导演规则和 5 秒模板 |
 | [`tests/fastvideo.spec.ts`](tests/fastvideo.spec.ts) | 用 Loader 组装 skill 注册表、Project、ffmpeg、资产池、模型目录和本插件，对接假的 FastVideo HTTP 服务器；一个可选测试对 `DV_FASTVIDEO_TEST_URL` 指定、服务别名由 `DV_FASTVIDEO_TEST_MODEL` 给出的服务器做真实渲染 |
 
 -----
@@ -85,7 +87,7 @@ Pika H3 Flex 以 `pika-h3-flex` 注册 `t2v`、`i2v`、`l2v`、`fl2v` 和 `ref2v
 
 Open-H3-Regenerate-2K 以 `open-h3-regenerate-2k` 注册 `v2v`：输入一个草稿视频，输出以 2560x1440 重新生成的同一片段，由运行 2K 管线的 FastVideo 服务渲染（通常是起草设备旁的第二块 GPU 或第二台 DGX Spark）。草稿是唯一的 `reference` 输入，作为视频参考发送；提示词沿用草稿自己的提示词，不引用任何素材。其模型事实配置单一的 `1440p` 帧尺寸、该模型自身的时长与帧数（`numFramesByDurationSec`）和一个视频参考。
 
-FastPAN2 以 `fastpan2` 注册 `t2v`：仅凭提示词生成视频，提示词 skill 为 `fastpan2-text-prompting`。`models` 中不是已服务模型名的键，按其服务器 `modelFacts.modelId` 指定的模型提供服务，因此同一模型可以用多个别名运行，例如两台服务实例分别用 `fastpan2-a` 和 `fastpan2-b`；每个别名都是独立的目录条目。
+PAN 2 及其 8 步蒸馏版 FastPAN2 分别以 `pan2` 和 `fastpan2` 注册 `t2v`（仅凭提示词生成视频）和 `i2v`（从一张 `first_frame` 图片开始的视频），共用提示词 skill `pan2-prompting`。`models` 中不是已服务模型名的键，按其服务器 `modelFacts.modelId` 指定的模型提供服务，因此同一模型可以用多个别名运行，例如两台服务实例分别用 `fastpan2-a` 和 `fastpan2-b`；每个别名都是独立的目录条目。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -125,6 +127,26 @@ skill 注册表挂载且 `fasth3` 配置了任务 `t2v` 期间，skill 目录列
 #### Token 影响
 
 该条目和 skill 注册表挂载期间，目录中约 40 个 token；智能体每次加载该 skill 约 4,200 个 token。
+
+#### KV Cache 影响
+
+挂载或移除本插件会改变 skill 列表，`dsh-tool-skill` 会追加一份替换目录；加载的 skill 正文作为工具结果追加。两者都不改变它们之前的缓存前缀。
+
+### 模型 pan2 与 fastpan2 的提示词 skill
+
+#### 模型看到什么
+
+skill 注册表挂载且 `pan2` 或 `fastpan2` 配置了任务 `t2v` 或 `i2v` 期间，skill 目录列出下面的目录条目。智能体用 `pan2-prompting` 调用 `skill` 工具时，工具结果带有 `skills/pan2-prompting.md`：按顺序包含七个键的 PAN 2 单行 JSON 字幕、带镜头标签与 `<|SubjectN|>` 动作的分时事件、首帧规则、token 预算、单镜头导演规则、安全审查说明和 5 秒模板。目录条目的描述也写明了该格式，因此列出模型的智能体在加载 skill 之前就能看到。
+
+##### 目录条目
+
+```markdown
+- `pan2-prompting`: Required prompt format for models pan2 and fastpan2 (PAN 2 structured JSON captions), tasks t2v and i2v: the seven keys, timed events, camera tags, subject IDs, first-frame rules, budget, directing rules and a template.
+```
+
+#### Token 影响
+
+目录条目挂载且 skill 注册表挂载期间，目录中约 40 个 token；智能体每次加载该 skill 时约 1,300 个 token。
 
 #### KV Cache 影响
 

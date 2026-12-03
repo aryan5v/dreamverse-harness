@@ -616,11 +616,21 @@ describe('dv-fastvideo', () => {
     const reference = await startFakeServer(REFERENCE_FACTS)
     const ctx = await start({ ref2v: reference.server })
     const { server } = reference
-    expect(() => { FastVideo.apply(ctx, { models: { wan: { t2v: server } } }) }).toThrow('dv-fastvideo serves no model "wan"; it serves: fasth3, fastpan2, pika-h3-flex, open-h3-regenerate-2k (an alias may name another model through its modelFacts.modelId).')
+    expect(() => { FastVideo.apply(ctx, { models: { wan: { t2v: server } } }) }).toThrow('dv-fastvideo serves no model "wan"; it serves: fasth3, pan2, fastpan2, pika-h3-flex, open-h3-regenerate-2k (an alias may name another model through its modelFacts.modelId).')
     expect(() => { FastVideo.apply(ctx, { models: { fasth3: { reference: server } } }) })
       .toThrow('dv-fastvideo serves model "fasth3" for no task "reference"; its tasks: ref2v, t2v.')
     expect(() => { FastVideo.apply(ctx, { models: { fasth3: {} } }) }).toThrow('dv-fastvideo: model "fasth3" names no task.')
     expect(ctx.dvModels.list().map(entry => entry.task)).toEqual(['ref2v'])
+  })
+
+  it('serves PAN 2 for text-to-video and first-frame image-to-video with the shared caption skill', async () => {
+    const text = await startFakeServer({ ...TEXT_FACTS, modelId: 'pan2' })
+    const image = await startFakeServer({ ...TEXT_FACTS, modelId: 'pan2', maxReferences: 1, referenceMediaTypes: { image: { maxCount: 1 } } })
+    const ctx = await start({ t2v: text.server, i2v: image.server }, 'pan2')
+    expect(ctx.dvModels.list().map(entry => [entry.task, entry.promptSkill?.name])).toEqual([['t2v', 'pan2-prompting'], ['i2v', 'pan2-prompting']])
+    const i2v = ctx.dvModels.list().find(entry => entry.task === 'i2v')!
+    expect(await i2v.schema()).toMatchObject({ inputs: { first_frame: { min: 1, max: 1 } } })
+    expect(i2v.description).toContain('first-frame image')
   })
 
   it('serves one model under several aliases through the served model each server names', async () => {
@@ -629,12 +639,12 @@ describe('dv-fastvideo', () => {
     const ctx = await start({ t2v: a.server }, 'fastpan2-a')
     FastVideo.apply(ctx, { models: { 'fastpan2-b': { t2v: b.server } } })
     expect(ctx.dvModels.list().map(entry => [entry.model, entry.task, entry.promptSkill?.name])).toEqual([
-      ['fastpan2-a', 't2v', 'fastpan2-text-prompting'],
-      ['fastpan2-b', 't2v', 'fastpan2-text-prompting'],
+      ['fastpan2-a', 't2v', 'pan2-prompting'],
+      ['fastpan2-b', 't2v', 'pan2-prompting'],
     ])
     expect(await ctx.dvModels.list()[0]!.facts()).toMatchObject({ modelId: 'fastpan2' })
     expect(() => { FastVideo.apply(ctx, { models: { 'fastpan2-c': { ref2v: a.server } } }) })
-      .toThrow('dv-fastvideo serves model "fastpan2-c" for no task "ref2v"; its tasks: t2v.')
+      .toThrow('dv-fastvideo serves model "fastpan2-c" for no task "ref2v"; its tasks: t2v, i2v.')
   })
 
   it('runs independent managed generations on two configured workers through the real provider', async () => {

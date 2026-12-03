@@ -10,7 +10,8 @@
  * accepts, and checks the inputs and `extra` in `validateGenerationRequest`. Each entry carries the prompt skill of its
  * model and task, which the catalog registers.
  *
- * Served models: `fasth3` (MiniMax H3 as FastH3), for task `ref2v` (FastH3 Ref2VA) and task `t2v` (FastH3 8-Step V2).
+ * Served models: `fasth3` (MiniMax H3 as FastH3), for task `ref2v` (FastH3 Ref2VA) and task `t2v` (FastH3 8-Step V2);
+ * `pan2` (PAN 2) and `fastpan2` (FastPAN2, its 8-step distilled student) for tasks `t2v` and `i2v`.
  *
  * @module @dv/fastvideo
  */
@@ -29,7 +30,7 @@ import type { WorkerConnection } from '@dv/hardware'
 import { WorkerPool, type WorkerClient } from './worker-pool.ts'
 import type { ModelEntry, ModelExecutionTarget, RenderModelFacts, RenderRequest, RenderStreamEvent, TaskId } from '@dv/models'
 import { FASTH3 } from './fasth3.ts'
-import { FASTPAN2 } from './fastpan2.ts'
+import { FASTPAN2, PAN2 } from './pan2.ts'
 import { OPEN_H3_REGENERATE_2K } from './open-h3-regenerate-2k.ts'
 import { PIKA_H3_FLEX } from './pika-h3-flex.ts'
 import { modelPrompt } from './reference-labels.ts'
@@ -70,6 +71,7 @@ type TaskInputLimits = Partial<Record<InputRole, InputLimits>>
 /** The models this plugin can serve, with the tasks it can serve each for. */
 const SERVED: Record<string, { [T in TaskId]?: ServedTask }> = {
   fasth3: FASTH3,
+  pan2: PAN2,
   fastpan2: FASTPAN2,
   'pika-h3-flex': PIKA_H3_FLEX,
   'open-h3-regenerate-2k': OPEN_H3_REGENERATE_2K,

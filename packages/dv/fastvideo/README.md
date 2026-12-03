@@ -67,6 +67,8 @@ The table `SERVED` in `src/index.ts` maps each model that the plugin can serve t
 | [`src/fasth3.ts`](src/fasth3.ts) | `FASTH3`, the tasks that the plugin serves MiniMax H3 for, and `assignFasth3ReferenceLabels`, which assigns the reference labels of MiniMax H3 |
 | [`skills/fasth3-reference-prompting.md`](skills/fasth3-reference-prompting.md) | The skill body for `fasth3` for task `ref2v`: the DreamVerse connection section, then the official MiniMax-H3 full-reference prompt guide copied unchanged |
 | [`skills/fasth3-text-prompting.md`](skills/fasth3-text-prompting.md) | The skill body for `fasth3` for task `t2v`: the DreamVerse connection section, then the official MiniMax-H3 prompt guide (T2VA / I2VA / FL2VA / L2VA) copied unchanged |
+| [`src/pan2.ts`](src/pan2.ts) | `PAN2` and `FASTPAN2`, the tasks that the plugin serves PAN 2 and FastPAN2 for: `t2v` and first-frame `i2v` |
+| [`skills/pan2-prompting.md`](skills/pan2-prompting.md) | The skill body for `pan2` and `fastpan2` for tasks `t2v` and `i2v`: PAN 2's one-line JSON caption format, its camera tags and subject IDs, the first-frame rules, the directing rules and a 5-second template |
 | [`tests/fastvideo.spec.ts`](tests/fastvideo.spec.ts) | A Loader composition with the skill registry, Project, ffmpeg, the asset pool and the catalog against fake FastVideo HTTP servers; an opt-in test renders against the server named by `DV_FASTVIDEO_TEST_URL`, whose served alias `DV_FASTVIDEO_TEST_MODEL` names |
 
 -----
@@ -85,7 +87,7 @@ Pika H3 Flex is registered as `pika-h3-flex` for `t2v`, `i2v`, `l2v`, `fl2v`, an
 
 Open-H3-Regenerate-2K is registered as `open-h3-regenerate-2k` for `v2v`: one draft video in, the same clip regenerated at 2560x1440 out, rendered by a FastVideo server running the 2K pipeline (often a second GPU or a second DGX Spark beside the one that drafts). The draft is the one `reference` input and is sent as a video reference; the prompt is the draft's own prompt and cites nothing. Its model facts configure a single `1440p` frame size, the model's own durations and frame counts (`numFramesByDurationSec`), and one video reference.
 
-FastPAN2 is registered as `fastpan2` for `t2v`: a video from the prompt alone, with the prompt skill `fastpan2-text-prompting`. A `models` key that is not a served model name serves the model its server's `modelFacts.modelId` names, so one model can run under several aliases, such as `fastpan2-a` and `fastpan2-b` for two server instances; each alias is its own catalog entry.
+PAN 2 and FastPAN2, its 8-step distilled student, are registered as `pan2` and `fastpan2` for `t2v` (a video from the prompt alone) and `i2v` (a video that starts from one `first_frame` image), sharing the prompt skill `pan2-prompting`. A `models` key that is not a served model name serves the model its server's `modelFacts.modelId` names, so one model can run under several aliases, such as `fastpan2-a` and `fastpan2-b` for two server instances; each alias is its own catalog entry.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -125,6 +127,26 @@ While the skill registry is mounted and `fasth3` is configured for task `t2v`, t
 #### Token effect
 
 About 40 tokens in the catalog while the entry and the skill registry are mounted, and about 4,200 tokens each time the agent loads the skill.
+
+#### KV Cache effect
+
+Mounting or removing the plugin changes the skill list, and `dsh-tool-skill` appends a replacement catalog; a loaded skill body is appended as a tool result. Both leave the cached prefix before them intact.
+
+### Prompt skill for models pan2 and fastpan2
+
+#### What the model sees
+
+While the skill registry is mounted and `pan2` or `fastpan2` is configured for task `t2v` or `i2v`, the skill catalog lists the catalog entry below. When the agent calls the `skill` tool with `pan2-prompting`, the tool result carries `skills/pan2-prompting.md`: PAN 2's one-line JSON caption with seven keys in order, timed events with camera tags and `<|SubjectN|>` actions, the first-frame rules, the token budget, single-shot directing rules, the guardrail note and a 5-second template. The catalog entry's description also names the format, so an agent that lists models sees it before loading the skill.
+
+##### Catalog entry
+
+```markdown
+- `pan2-prompting`: Required prompt format for models pan2 and fastpan2 (PAN 2 structured JSON captions), tasks t2v and i2v: the seven keys, timed events, camera tags, subject IDs, first-frame rules, budget, directing rules and a template.
+```
+
+#### Token effect
+
+About 40 tokens in the catalog while the entry and the skill registry are mounted, and about 1,300 tokens each time the agent loads the skill.
 
 #### KV Cache effect
 
