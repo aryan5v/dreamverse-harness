@@ -7,7 +7,7 @@ PAN 2 (MBZUAI IFM) and FastPAN2, its 8-step distilled FastVideo student, share o
 - Tasks `t2v` (text alone) and `i2v` (the shot starts from one `first_frame` image). No reference or last-frame input. One continuous shot out.
 - 1248×704 (16:9), 24 fps. Durations 5 to 20 s; read the exact choices from `dv_models_get`. Write every time range for the duration you pass as `duration_sec`.
 - Video only. Neither model produces sound; never ask for dialogue, music or sound effects.
-- `fastpan2` renders in 8 steps with guidance distilled in, which makes it fast enough for drafts and iteration. `pan2` is the 50-step base model with classifier-free guidance and its built-in negative prompt, which makes it much slower but slightly more faithful; use it for final hero shots when time allows. Never write a negative prompt or quality-stack words for either.
+- Both models take the same caption. Never write a negative prompt or quality-stack words for either; the server applies each model's own sampling settings.
 
 ## Caption format
 
