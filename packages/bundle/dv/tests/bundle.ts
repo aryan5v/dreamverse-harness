@@ -29,6 +29,7 @@ import DvTimeline from '@dv/timeline'
 import DvApi from '@dv/api'
 import DvChatReferences from '@dv/chat-references'
 import DvHardware from '@dv/hardware'
+import * as DvHarnessOps from '@dv/harness-ops'
 import DvModels, { type ModelEntry } from '@dv/models'
 import * as DvMiniMaxSkills from '@dv/minimax-skills'
 import * as OpenRouter from '@dv/openrouter'
@@ -88,6 +89,7 @@ const PLUGINS: Record<string, object> = {
   '@dv/shot-render': DvShotRender, '@dv/text-node': DvTextNode, '@dv/timeline': DvTimeline,
   '@dv/api': DvApi, '@dv/chat-references': DvChatReferences,
   '@dv/hardware': DvHardware, '@deepseek-ai/dsh-credentials-memory': MemoryCredentials,
+  '@dv/harness-ops': DvHarnessOps,
   '@dv/models': DvModels, '@dv/fastvideo': FakeFastVideo, '@dv/uniserve': FakeUniserve, '@dv/workflow-story': WorkflowStory,
   '@dv/sglang-diffusion': SglangDiffusion, '@dv/image-generate': DvImageGenerate,
   '@dv/sglang-omni': SglangOmni, '@dv/audio-generate': DvAudioGenerate, '@dv/vllm-omni': VllmOmni,

@@ -1,0 +1,145 @@
+[
+  {
+    "name": "dv_ops_status",
+    "description": "Report the harness health in one JSON object: every configured LLM route and whether it can serve a request, the default operator model, the registered generation providers, the hardware workers when they are configured, and process facts including the free disk of the projects folder. Read-only: it changes nothing. Call it before diagnosing a failure and before dv_ops_switch_model.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "dv_ops_recent_errors",
+    "description": "Report the most recent failed turns and failed tool calls of this conversation, and the tail of the host log when one is configured. Read-only and bounded. Call it with dv_ops_status to diagnose a failed render, a rejected provider, or an unexpected error, then explain the failures and fix the cause with an approved tool.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "description": "The conversation to report; default: this conversation."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "The most failures to return, 1 to 100. Default 20."
+        }
+      }
+    }
+  },
+  {
+    "name": "dv_ops_switch_model",
+    "description": "Change the default operator model for new conversations to a configured, usable LLM route. Validates that an adapter serves the route and that the credential its profile names is stored. Requires user approval. Read dv_ops_status first; a switch does not change the model of a conversation already running.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "The provider from dv_ops_status, such as deepseek-official."
+        },
+        "model": {
+          "type": "string",
+          "description": "The model on that provider to make the operator default."
+        },
+        "reasoning_effort": {
+          "type": "string",
+          "description": "The adapter reasoning effort, when the model declares efforts."
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ]
+    }
+  },
+  {
+    "name": "dv_ops_config_get",
+    "description": "Read one plugin's settings as a redacted JSON view: credential values are never returned. The plugin must be in the harness-ops allow-list. Read-only. Use it to explain a deployment's configuration before changing it with dv_ops_config_set.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "description": "The profile entry id, or plugin id, to read, such as llm-pi-ai."
+        }
+      },
+      "required": [
+        "plugin"
+      ]
+    }
+  },
+  {
+    "name": "dv_ops_config_set",
+    "description": "Change one plugin's settings with path-addressed edits, without restating redacted secrets. The plugin must be in the harness-ops allow-list. Requires user approval. Read dv_ops_config_get first for the current value and revision, then set or unset exactly the paths you mean; the answer is the redacted settings after the write.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "description": "The profile entry id, or plugin id, to change."
+        },
+        "ops": {
+          "type": "array",
+          "description": "The edits to apply, in order.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "description": "Set the value at the path.",
+                    "const": "set"
+                  },
+                  "path": {
+                    "type": "array",
+                    "description": "The field path from the settings root.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "value": {
+                    "description": "The JSON value to write."
+                  }
+                },
+                "required": [
+                  "op",
+                  "path",
+                  "value"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "description": "Remove the value at the path, restoring the base layer.",
+                    "const": "unset"
+                  },
+                  "path": {
+                    "type": "array",
+                    "description": "The field path from the settings root.",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "op",
+                  "path"
+                ]
+              }
+            ]
+          }
+        },
+        "expected_revision": {
+          "type": "integer",
+          "description": "The revision from dv_ops_config_get; omit to write unconditionally."
+        }
+      },
+      "required": [
+        "plugin",
+        "ops"
+      ]
+    }
+  }
+]

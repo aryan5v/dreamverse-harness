@@ -342,6 +342,7 @@
       "@dv/chat-references": ["./packages/dv/chat-references/src/index.ts"],
       "@dv/hardware": ["./packages/dv/hardware/src/index.ts"],
       "@dv/hardware/types": ["./packages/dv/hardware/src/types.ts"],
+      "@dv/harness-ops": ["./packages/dv/harness-ops/src/index.ts"],
       "@dv/fastvideo": ["./packages/dv/fastvideo/src/index.ts"],
       "@dv/fastvideo-generation-client": ["./packages/dv/fastvideo-generation-client/src/index.ts"],
       "@dv/ffmpeg": ["./packages/dv/ffmpeg/src/index.ts"],
