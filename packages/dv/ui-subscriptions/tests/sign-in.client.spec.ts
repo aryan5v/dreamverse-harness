@@ -105,7 +105,6 @@ it('reports a failed attempt, allows a restart, and reports a failed route write
   expect(store.getSnapshot().error).toBe('plain')
   const stream$ = { [Symbol.asyncIterator]: () => ({
     // A stream that rejects with a non-Error, which the store reports through String().
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     next: () => Promise.reject('stream broke'),
   }) }
   const throwing: AuthorizationRemote = { ...remote, begin: () => stream$ }
