@@ -344,7 +344,7 @@ export class SessionCommandController {
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }
     const selection = this.agents.selectionFor(agent).current
     // An operator session runs on an external harness that owns its model; the DSH model selection does not serve it.
-    const onOperator = operatorFromAgentPreset(this.agents.presetForSession(agent.session)) !== undefined
+    const onOperator = operatorFromAgentPreset(agent.session.header.agentPreset) !== undefined
     if (!onOperator && !routeServed(this.ctx, selection.provider)) {
       throw new RemoteError(
         'session/model-unavailable',
