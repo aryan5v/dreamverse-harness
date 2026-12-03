@@ -42,19 +42,26 @@ export interface Config {
    * created through the SDK or headless runs do not apply it. An absent modality starts on Auto.
    */
   defaults: Volatile<Record<string, { provider: string; model: string }>>
+  /**
+   * What a new conversation runs on: `dreamverse` for the DreamVerse agent loop on the chosen LLM, or the id of an
+   * operator the host registered, such as `claude-code`. The DreamVerse client creates conversations with it; sessions
+   * created through the SDK or headless runs ignore it. A saved id the host no longer offers falls back to `dreamverse`.
+   */
+  operator: Volatile<string>
 }
 
 /** The model one media type starts on. */
 const Choice: z<{ provider: string; model: string }> = z.object({ provider: z.string().required(), model: z.string().required() })
 
 /**
- * Loader validation. It has no `z<Config>` annotation because `defaults` is volatile, so a change applies without
+ * Loader validation. It has no `z<Config>` annotation because `defaults` and `operator` are volatile, so a change applies without
  * reloading the plugin, and schemastery's volatile schema type is not assignable to `Volatile<Record<...>>`; the other
  * plugins with volatile fields (`dv-openrouter`, `dv-reactor`) are declared the same way.
  */
 export const Config = z.object({
   catalogSchemaTimeoutMs: z.natural().min(1).default(5000),
   defaults: z.dict(Choice).default({}).volatile(),
+  operator: z.string().min(1).default('dreamverse').volatile(),
 })
 
 /** The fields of a model key. */

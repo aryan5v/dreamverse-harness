@@ -57,6 +57,8 @@ LLM 位 `conversation.input.model` 以优先级 -1 注册，因此在每个 Drea
 
 空白对话从设置中的默认模型（`dv-models` 的 `defaults`，在 **设置 → 模型 → 默认模型** 中编辑）开始。在客户端界面中打开没有选择的对话时，composer 会把每个默认值作为该对话的 `models.select` 选择记录一次，记录失败时选择器会显示提示。没有打开的项目时，选择器改为编辑默认值。SDK 或无界面运行创建的会话不会应用默认值。
 
+LLM 选择器也显示运行对话的是什么。对于运行在 operator 上的对话（`agentPreset` 为 `operator:<id>`），触发器显示该 operator 的标记和名称，模型列表替换为“该工具自己选择模型”的说明。DreamVerse 对话的弹层以 **运行于** 行开头（DreamVerse 和主机提供的每个 operator），选择后把新对话的默认值保存为 `dv-models` 的 `operator`；它不会改变已打开的对话，对话的 operator 在创建时就已确定。
+
 ### `dv.prompt` 输入框
 
 浏览器半边还提供 `dvComposer`，它的类型在只含类型的入口 `@dv/ui-composer/contract`（[`src/client/contract/index.ts`](src/client/contract/index.ts)）中：`paramBars`，一个以 `operation` 为键的 `Registry<ParamBar>`，拥有某个操作的插件的 UI 半边在 `ctx.inject(['dvComposer'], …)` 中填充它，`@dv/ui-generation` 的生成套件就为一个类型的每个操作这样做。同一个操作的第二个参数栏会抛错，并给出持有者的 `owner`。`ParamBar` 提供 `chips({schema, params, operation})`，即调用在某个模型的 `schema()` 下的参数标签，每个标签有参数键、名称，以及一个菜单（显示的值和以参数补丁表示的选项）、一个文本框或一个复选框；`candidates(schema)`，即该模型的 `@` 过滤条件，含它的 `reference` 输入的媒体类型和数量 `maxReferences`；以及可选的 `copy`，含 `placeholder`、`send` 和 `sending` 文字。`chips` 和 `candidates` 也是可选的，`candidates` 回答 null 表示没有过滤条件，例如对于目录不知道的 schema。可编辑的实例把未发送的草稿（文档、参数和标签中输入的文字）保存在内存中，键为其项目、`draftId`（版本编辑器传入版本的记录）和宿主提供的调用，所以关闭编辑器（例如按 Escape 或点击画布空白处）后再次打开同一个版本会恢复草稿，而调用相同的另一个版本从空白开始；发送成功或改回宿主提供的调用会丢弃草稿，恢复的草稿在发送前重新检查，不显示编辑器关闭前的失败，也从不处于发送中状态，重新加载页面会清除所有草稿。

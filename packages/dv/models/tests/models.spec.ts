@@ -330,6 +330,12 @@ describe('Config', () => {
     expect(parsed.catalogSchemaTimeoutMs).toBe(5000)
   })
 
+  it('runs new conversations on DreamVerse unless an operator id is saved, and refuses an empty one', () => {
+    expect(Config({}).operator.get()).toBe('dreamverse')
+    expect(Config({ operator: 'claude-code' }).operator.get()).toBe('claude-code')
+    expect(() => Config({ operator: '' })).toThrow()
+  })
+
   it('refuses a default without its provider or model', () => {
     expect(() => Config({ defaults: { video: { provider: 'reactor' } } as never })).toThrow()
     expect(() => Config({ defaults: { video: { model: 'fast' } } as never })).toThrow()

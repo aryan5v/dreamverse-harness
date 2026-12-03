@@ -1838,6 +1838,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'provider-grouped models, the deployment default, and isolated provider failures.',
       },
       {
+        signature: '@Remote(\'operators\') operators(): readonly SessionOperatorInfo[]',
+        description: 'List the operators a new Session can run on instead of the DSH agent loop.',
+        parameters: [],
+        returns: 'each registered operator\'s id and display name.',
+      },
+      {
         signature: '@Remote canOpenWorkspacePath(): boolean',
         description: 'Report whether this deployment can hand a Session workspace path to a native desktop.',
         parameters: [],

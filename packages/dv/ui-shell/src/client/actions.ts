@@ -15,6 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { pickText } from '@dv/ui-kit/locale.ts'
+import { operatorOfPreset, resolveNewOperator } from '@dv/ui-kit/operators.ts'
 import { createSidebarFold } from './sidebar.ts'
 import { getShell, markSessionChoice, refreshProjects, setShell, shellClient } from './store.ts'
 
@@ -143,6 +144,21 @@ export function createActions(ctx: ClientContext): ShellActions {
   }
 
   /**
+   * The operator a conversation created now runs on: the default "Run with" setting while the host still offers it.
+   * @returns the operator id, or undefined for the DreamVerse loop.
+   */
+  const newOperator = (): Promise<string | undefined> =>
+    resolveNewOperator({ remote: ctx.get('remote'), configForms: ctx.get('configForms') })
+
+  /**
+   * The operator a listed session runs on.
+   * @param sessionId - the session.
+   * @returns the operator id, or undefined for the DreamVerse loop.
+   */
+  const operatorOf = (sessionId: SessionId): string | undefined =>
+    operatorOfPreset(ctx.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset)
+
+  /**
    * Open a blank chat session in a Workspace that belongs to this browser tab: the blank session this tab created
    * there earlier while it is still blank, else a new one. DSH's own
    * `openWorkspace` reuses any blank session of the Workspace, so two tabs would share one and see each other's chat.
@@ -150,12 +166,14 @@ export function createActions(ctx: ClientContext): ShellActions {
    * @param stillWanted - whether the navigation that asked for the session is still current.
    */
   const openBlank = async (workspaceId: WorkspaceId, stillWanted: () => boolean): Promise<void> => {
+    const operator = await newOperator()
     const sessions = ctx.sessions.list.getSnapshot()
     const sessionIds = ctx.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)?.sessionIds ?? []
     const blankHere = (id: string | undefined): id is SessionId =>
       id !== undefined && sessions.byId[id as SessionId]?.blank === true && sessionIds.includes(id as SessionId)
+      && operatorOf(id as SessionId) === operator
     const reused = tabBlanks.get(workspaceId)
-    const sessionId = blankHere(reused) ? reused : await ctx.sessions.create({ workspaceId })
+    const sessionId = blankHere(reused) ? reused : await ctx.sessions.create({ workspaceId, ...operator === undefined ? {} : { operator } })
     tabBlanks.set(workspaceId, sessionId)
     if (!stillWanted() || getShell().sessionId === sessionId) return
     showSession(sessionId)
@@ -196,15 +214,16 @@ export function createActions(ctx: ClientContext): ShellActions {
   const openEntryChat = async (): Promise<void> => {
     await Promise.all([whenReady(ctx.sessions.list), whenReady(ctx.workspaces.list)])
     if (getShell().projectId !== null) return
+    const operator = await newOperator()
     const sessions = ctx.sessions.list.getSnapshot()
     const workspaces = ctx.workspaces.list.getSnapshot().items
     const reused = tabBlanks.get(UNTITLED_KEY)
     const reusable = reused !== undefined && sessions.byId[reused]?.blank === true
-      && !workspaces.some(item => item.sessionIds.includes(reused))
+      && !workspaces.some(item => item.sessionIds.includes(reused)) && operatorOf(reused) === operator
     let entry = reusable ? reused : undefined
     if (entry === undefined) {
       const { path } = await shellClient.untitledFolder(pickText('未命名项目', 'Untitled project'))
-      entry = await ctx.sessions.create({ cwd: path })
+      entry = await ctx.sessions.create({ cwd: path, ...operator === undefined ? {} : { operator } })
       tabBlanks.set(UNTITLED_KEY, entry)
     }
     if (getShell().projectId === null && entry !== getShell().sessionId) showSession(entry)

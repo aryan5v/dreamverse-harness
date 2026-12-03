@@ -3,12 +3,25 @@
  * those only the models switched on in Settings → Models, plus the model in use.
  */
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
+import { OperatorMark } from '@dv/ui-kit/operator-glyph.tsx'
+import { DREAMVERSE_NAME, DREAMVERSE_OPERATOR, operatorForNewConversation, type OperatorInfo } from '@dv/ui-kit/operators.ts'
 import { PickerPopover, type PickerItem } from './PickerPopover.tsx'
 import { ProviderGlyph } from './ProviderGlyph.tsx'
 import css from './picker.module.css'
+
+/** The "Run with" face of the seat: the conversation's operator, the operators on offer, and the default for new conversations. */
+export interface RunWithFace {
+  /** The operator this conversation runs on; undefined for the DreamVerse loop. */
+  conversation: { getSnapshot(this: void): string | undefined; subscribe(this: void, listener: () => void): () => void }
+  /** Read the operators the host offers. */
+  operators(this: void): Promise<readonly OperatorInfo[]>
+  /** The `dv-models` settings form that holds the default operator; undefined while the settings client is absent. */
+  settings: ConfigForm<{ operator?: string }> | undefined
+}
 
 /** The seat's face: the session's model directory plus the providers able to serve a request. */
 export interface LlmPickerInjected extends ModelSelectInjected {
@@ -16,6 +29,8 @@ export interface LlmPickerInjected extends ModelSelectInjected {
   routable(this: void): Promise<readonly string[] | null>
   /** The logo of a provider, when its plugin draws one. */
   logoOf(this: void, provider: string): ComponentType<{ size: number }> | undefined
+  /** Which operator runs the conversation, and the default operator of new conversations. */
+  runWith: RunWithFace
 }
 
 const rowOf = (provider: string, model: string): string => JSON.stringify([provider, model])
@@ -25,13 +40,25 @@ const rowOf = (provider: string, model: string): string => JSON.stringify([provi
  * @param props - the session directory face and the composer lock.
  * @returns the LLM picker.
  */
-export function LlmPicker({ locked, available, directory, load, select, routable, logoOf }: LlmPickerInjected & { locked: boolean }) {
+export function LlmPicker(
+  { locked, available, directory, load, select, routable, logoOf, runWith }: LlmPickerInjected & { locked: boolean },
+) {
   const text = useText()
   const state = useSyncExternalStore(listener => directory.subscribe(listener), () => directory.getSnapshot())
   const [routes, setRoutes] = useState<readonly string[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const [operators, setOperators] = useState<readonly OperatorInfo[]>([])
+  const conversationOperator = useSyncExternalStore(runWith.conversation.subscribe, runWith.conversation.getSnapshot)
+  const settings = useSyncExternalStore(
+    listener => runWith.settings?.subscribe(listener) ?? (() => {}),
+    () => runWith.settings?.getSnapshot(),
+  )
   const refresh = (): void => {
     if (!available) return
+    runWith.operators().then(setOperators, (_unavailable: unknown) => {
+      // Without the operator list the popover offers no "Run with" rows.
+      setOperators([])
+    })
     load()
     routable().then(setRoutes, (_unknown: unknown) => {
       // Without the route list every loaded group stays listed.
@@ -42,6 +69,31 @@ export function LlmPicker({ locked, available, directory, load, select, routable
   const choices = useSyncExternalStore(subscribeLlmPicker, readLlmPickerChoices)
   if (!available) return null
   const glyph = (provider: string, name: string) => <ProviderGlyph logo={logoOf(provider)} name={name} />
+  const operatorGlyph = (id: string, name: string) => <span className={css.glyph} aria-hidden="true"><OperatorMark id={id} name={name} size={12} /></span>
+  const operatorName = (id: string): string => operators.find(operator => operator.id === id)?.displayName ?? id
+  const savedOperator = operatorForNewConversation(settings?.value?.operator, operators) ?? DREAMVERSE_OPERATOR
+  const runChoices: readonly OperatorInfo[] = operators.length === 0 ? []
+    : [{ id: DREAMVERSE_OPERATOR, displayName: DREAMVERSE_NAME }, ...operators]
+  const runItems: PickerItem[] = runChoices.map(choice => ({
+    id: `run:${choice.id}`, group: 'run', label: text(`运行于 ${choice.displayName}`, `Run with ${choice.displayName}`),
+    icon: operatorGlyph(choice.id, choice.displayName), selected: savedOperator === choice.id,
+    facts: [
+      [text('适用于', 'Applies to'), text('新对话', 'New conversations')],
+      [text('模型', 'Model'), choice.id === DREAMVERSE_OPERATOR ? text('在此列表中选择', 'Chosen in this list')
+        : text('由该工具自己选择', 'Chosen by the harness itself')],
+    ],
+  }))
+  const setRunWith = (id: string): void => {
+    setFailure(null)
+    const unavailable = text('无法保存运行方式。请重试。', 'Could not save how new conversations run. Try again.')
+    if (runWith.settings === undefined || settings?.writable !== true) { setFailure(unavailable); return }
+    runWith.settings.mutate([{ op: 'set', path: ['operator'], value: id }], settings.revision).then((saved) => {
+      if (!saved) setFailure(text('设置已在别处更改。请重试。', 'Settings changed elsewhere. Try again.'))
+    }, (_failed: unknown) => {
+      // The transport failed; the saved choice is unchanged.
+      setFailure(unavailable)
+    })
+  }
   const current = state.current
   const routed = state.groups.filter(group => routes === null || routes.includes(group.id)
     || (current !== null && current.provider === group.id))
@@ -63,6 +115,7 @@ export function LlmPicker({ locked, available, directory, load, select, routable
   }
   // The trigger drops the provider name when the provider's logo already names it; the accessible name keeps it.
   const triggerText = (full: boolean): string => {
+    if (conversationOperator !== undefined) return operatorName(conversationOperator)
     if (currentModel === undefined) {
       return current?.model ?? (groups.length === 0 && state.status === 'ready' ? text('连接提供商', 'Connect a provider') : text('选择模型', 'Choose a model'))
     }
@@ -95,16 +148,25 @@ export function LlmPicker({ locked, available, directory, load, select, routable
   return <span className="dv-model-choice">
     <PickerPopover label={text('语言模型', 'Language model')} disabled={locked || state.status === 'selecting'}
       value={triggerText(false)} fullValue={triggerText(true)}
-      valueIcon={current === null ? undefined
-        : glyph(current.provider, groups.find(group => group.id === current.provider)?.name ?? current.provider)}
+      valueIcon={conversationOperator !== undefined ? operatorGlyph(conversationOperator, operatorName(conversationOperator))
+        : current === null ? undefined
+          : glyph(current.provider, groups.find(group => group.id === current.provider)?.name ?? current.provider)}
       searchLabel={text('搜索模型', 'Search models')} emptyLabel={text('没有匹配的模型。', 'No models match.')}
-      noneLabel={() => text('还没有可选的模型。请在 设置 → 模型 中连接提供商或开启模型。',
-        'No models to pick yet. Connect a provider or switch models on in Settings → Models.')}
+      noneLabel={() => conversationOperator === undefined
+        ? text('还没有可选的模型。请在 设置 → 模型 中连接提供商或开启模型。',
+          'No models to pick yet. Connect a provider or switch models on in Settings → Models.')
+        : text(`${operatorName(conversationOperator)} 自己选择模型。`, `${operatorName(conversationOperator)} picks its own model.`)}
+      leading={runItems}
       onOpen={refresh}
-      groups={groups.map(group => ({ id: group.id, name: group.name, icon: glyph(group.id, group.name) }))}
-      items={items}
+      groups={conversationOperator !== undefined ? []
+        : groups.map(group => ({ id: group.id, name: group.name, icon: glyph(group.id, group.name) }))}
+      items={conversationOperator !== undefined ? [] : items}
       footer={text('在 设置 → 模型 中连接提供商并选择要显示的模型。', 'Connect providers and choose which models appear in Settings → Models.')}
       onSelect={(id) => {
+        if (id.startsWith('run:')) {
+          setRunWith(id.slice('run:'.length))
+          return true
+        }
         const [provider, model] = JSON.parse(id) as [string, string]
         const efforts = groups.find(group => group.id === provider)?.models.find(entry => entry.id === model)?.reasoning
         const keep = current?.reasoningEffort !== undefined

@@ -251,3 +251,37 @@ describe('session.create operator identity', () => {
     expect(response.error.message).toContain('agent operator "missing" is not registered')
   })
 })
+
+describe('session.operators', () => {
+  const noop: AgentFactory = {
+    createAgent: () => Promise.reject(new Error('not used')),
+    resume: () => Promise.reject(new Error('not used')),
+  }
+
+  it('lists nothing while no operator is registered', async () => {
+    const { remote } = await harness()
+
+    expect(await remote.operators()).toEqual({ ok: true, value: [] })
+  })
+
+  it('names an operator by its external-harness provider and title-cases the others', async () => {
+    const { ctx, remote } = await harness()
+    ctx.provide('externalHarness', {
+      get: (name: string) => name === 'claude-code' ? { displayName: 'Claude Code' } : undefined,
+    } as never)
+    ctx.agents.registerOperator('claude-code', noop)
+    ctx.agents.registerOperator('open_code-go', noop)
+
+    expect(await remote.operators()).toEqual({
+      ok: true,
+      value: [{ id: 'claude-code', displayName: 'Claude Code' }, { id: 'open_code-go', displayName: 'Open Code Go' }],
+    })
+  })
+
+  it('title-cases the id when no external-harness service is mounted', async () => {
+    const { ctx, remote } = await harness()
+    ctx.agents.registerOperator('codex', noop)
+
+    expect(await remote.operators()).toEqual({ ok: true, value: [{ id: 'codex', displayName: 'Codex' }] })
+  })
+})

@@ -228,6 +228,59 @@ describe('the shell plugin', () => {
     expect('startSession' in bench.runtime.ctx.uiWorkspace).toBe(false)
   })
 
+  it('creates the entry chat and the project chat on the saved operator, and reuses a blank chat only when it runs on that operator', async () => {
+    const bench = await mountShell()
+    const created: unknown[] = []
+    let next = 'blank-entry'
+    bench.runtime.sessions.stubCreate((options) => {
+      created.push(options)
+      return Promise.resolve(next as SessionId)
+    })
+    bench.runtime.remote.provideNamespaces({
+      session: { operators: async () => ({ ok: true, value: [{ id: 'claude-code', displayName: 'Claude Code' }] }) },
+    })
+    const form = { getSnapshot: () => ({ status: 'ready', value: { operator: 'claude-code' } }), subscribe: () => () => {} }
+    bench.runtime.ctx.provide('configForms', { get: () => form } as never)
+    const startSession = (): void => { bench.runtime.ctx.uiWorkspace.startSession() }
+
+    startSession()
+    await waitFor(() => { expect(bench.openSession).toHaveBeenLastCalledWith('blank-entry') })
+    act(() => { bench.store.setShell({ projectId: 'p1' }) })
+    next = 'blank-p1'
+    startSession()
+    await waitFor(() => { expect(bench.openSession).toHaveBeenLastCalledWith('blank-p1') })
+    expect(created).toEqual([
+      { cwd: '/dv/DreamVerse/Untitled project', operator: 'claude-code' },
+      { workspaceId: 'p1', operator: 'claude-code' },
+    ])
+
+    // The tab's blank chats run on the DreamVerse loop (no operator preset), so they are not reused for the operator.
+    startSession()
+    await waitFor(() => { expect(created).toHaveLength(3) })
+  })
+
+  it('reuses this tab\'s blank chat that already runs on the chosen operator', async () => {
+    const bench = await mountShell()
+    const created: unknown[] = []
+    bench.runtime.sessions.stubCreate((options) => {
+      created.push(options)
+      return Promise.resolve('op-entry' as SessionId)
+    })
+    await bench.runtime.sessions.add({ id: 'op-entry', summary: { blank: true, cwd: '/dv/DreamVerse/Untitled project',
+      projectionValues: { agentPreset: 'operator:claude-code' } } })
+    bench.runtime.remote.provideNamespaces({
+      session: { operators: async () => ({ ok: true, value: [{ id: 'claude-code', displayName: 'Claude Code' }] }) },
+    })
+    const form = { getSnapshot: () => ({ status: 'ready', value: { operator: 'claude-code' } }), subscribe: () => () => {} }
+    bench.runtime.ctx.provide('configForms', { get: () => form } as never)
+
+    bench.runtime.ctx.uiWorkspace.startSession()
+    await waitFor(() => { expect(bench.openSession).toHaveBeenLastCalledWith('op-entry') })
+    bench.runtime.ctx.uiWorkspace.startSession()
+    await waitFor(() => { expect(bench.openSession).toHaveBeenCalledTimes(1) })
+    expect(created).toHaveLength(1)
+  })
+
   it('makes the entry chat\'s folder a project before a send goes out, once for concurrent sends, and fails the send when that fails', async () => {
     const bench = await mountShell()
     const folder = '/dv/DreamVerse/Untitled project'

@@ -15,6 +15,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import { providerName, type CloudAccount, type CloudMedia, type CloudModel, type CloudModelSettings, type CloudSelection } from '@dv/ui-kit/cloud-model-settings.ts'
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, setLlmPickerModel, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
+import { loadOperators } from '@dv/ui-kit/operators.ts'
 import { createRegistry, type Registry } from '@dv/ui-kit/registries.ts'
 import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { createLlmReadiness, type LlmReadiness } from './llm-readiness.ts'
@@ -121,7 +122,8 @@ export function applyCloudModelsSettings(ctx: Context): void {
   ctx.inject(['configForms', 'remote'], (scope) => {
     const defaults: DefaultModelsProps['source'] = {
       llmForm: scope.configForms.get<{ provider: string; model: string; reasoningEffort?: string }>('agent-default-model'),
-      mediaForm: scope.configForms.get<{ defaults: Record<string, { provider: string; model: string }> }>('dv-models'),
+      mediaForm: scope.configForms.get<{ defaults: Record<string, { provider: string; model: string }>; operator?: string }>('dv-models'),
+      operators: () => loadOperators(scope.remote),
       llmCatalog: async () => {
         const response = await scope.remote.session.modelCatalog()
         if (!response.ok) throw new Error(response.error.message)

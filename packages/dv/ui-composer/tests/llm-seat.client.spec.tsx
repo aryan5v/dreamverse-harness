@@ -46,7 +46,8 @@ async function mount(options: Options = {}) {
   }
   const form = (value: () => unknown) => ({ getSnapshot: value, subscribe })
   if (options.forms !== 'none') {
-    runtime.ctx.provide('configForms', { get: (ns: string) => form(ns === 'llm-pi-ai' ? () => piAi : () => ({ status: 'ready', value: {} })) } as never)
+    const other = { status: 'ready', value: {} }
+    runtime.ctx.provide('configForms', { get: (ns: string) => form(ns === 'llm-pi-ai' ? () => piAi : () => other) } as never)
   }
   runtime.ctx.provide('dvCloudModels', { getSnapshot: () => [{ id: 'openrouter', name: 'OpenRouter', logo: () => <i data-testid="logo" /> }] } as never)
   await runtime.root.declare({ 'conversation.input.model': { kind: 'single', scope: 'session' } }, props => (

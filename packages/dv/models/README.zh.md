@@ -40,7 +40,7 @@ DreamVerse bundle [`@dv/bundle`](../../bundle/dv/README.zh.md) 以行 `dv-models
   name: '@dv/models'
 ```
 
-插件有两个配置字段。`defaults` 把模态映射到新对话开始时使用的 `{ provider, model }`，例如 `defaults.video`。修改后无需重新加载插件即可生效。DreamVerse composer 从设置读取它，并在客户端界面打开没有选择的对话时，把每个默认值作为该对话的 `models.select` 选择记录一次；缺少的模态从自动开始。目录本身不读取 `defaults`，因此通过 SDK 或无界面运行创建的会话不会应用它。`catalogSchemaTimeoutMs`（默认 5000）是 `catalog()` 等待单个条目 `schema()` 的时长，超时后该条目以空 schema 列出。
+插件有三个配置字段。`defaults` 把模态映射到新对话开始时使用的 `{ provider, model }`，例如 `defaults.video`。修改后无需重新加载插件即可生效。DreamVerse composer 从设置读取它，并在客户端界面打开没有选择的对话时，把每个默认值作为该对话的 `models.select` 选择记录一次；缺少的模态从自动开始。目录本身不读取 `defaults`，因此通过 SDK 或无界面运行创建的会话不会应用它。`operator`（默认 `dreamverse`）决定新对话运行在什么上：`dreamverse` 是使用所选 LLM 的 DreamVerse 智能体循环，其他值是主机注册的 operator 的 id，例如 `claude-code`。修改后无需重新加载插件即可生效。DreamVerse 客户端在创建对话时从设置读取它，并作为 `session.create` 的 `operator` 传入；主机已不再提供的值会创建 DreamVerse 对话。目录本身不读取它。`catalogSchemaTimeoutMs`（默认 5000）是 `catalog()` 等待单个条目 `schema()` 的时长，超时后该条目以空 schema 列出。
 
 <a id="model-keys"></a>
 ### 模型键
