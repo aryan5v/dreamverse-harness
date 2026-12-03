@@ -1252,6 +1252,15 @@ describe('Session', () => {
     ])
     expect(marked.snapshotEvents()[0]?.ignorable).toBe(true)
   })
+
+  it('marks an appended log-only event ignorable when asked, and leaves it required otherwise', () => {
+    const session = Session.create(SessionId('append-ignorable'))
+    const marked = session.append('turn/start', { turn: 1 }, { ignorable: true })
+    const required = session.append('turn/start', { turn: 2 })
+    expect(marked.ignorable).toBe(true)
+    expect(required.ignorable).toBeUndefined()
+    expect(session.snapshotEvents().map(event => event.ignorable)).toEqual([true, undefined])
+  })
 })
 
 
