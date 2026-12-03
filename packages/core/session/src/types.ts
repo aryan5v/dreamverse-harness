@@ -478,6 +478,21 @@ export type SurfaceIntent<T extends SurfaceEventType = SurfaceEventType> = {
 })
 
 /**
+ * Options for appending a log-only (non-surface) event. `ignorable` marks the
+ * appended envelope safe to skip when a reader does not recognize its type, so
+ * a plugin-owned bookkeeping event can round-trip through a runtime that does
+ * not declare it.
+ */
+export interface LogEventOptions {
+  /**
+   * Set the persisted envelope's `ignorable` marker. Omit for ordinary
+   * required events; set it only when losing the event cannot change how the
+   * rest of the log is reconstructed.
+   */
+  readonly ignorable?: true
+}
+
+/**
  * One immutable entry in the session log.
  *
  * A proper discriminated union over `type` (not independent `type`/`data`
