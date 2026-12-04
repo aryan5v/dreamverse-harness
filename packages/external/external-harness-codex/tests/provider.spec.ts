@@ -715,6 +715,26 @@ describe('event folding', () => {
     await run.dispose()
   })
 
+  it('carries the bare tool name of a call on the grant\'s MCP server', async () => {
+    const mcp = { name: 'codex', url: 'http://127.0.0.1:9/mcp', headers: {} }
+    const { child, run } = await startRun({ mcp })
+    const collecting = drain(run)
+    child.peer.send(
+      item('mcpToolCall', { server: 'codex', tool: 'call_tool', arguments: { name: 'dv_proj_state' } }, 'item/started'),
+      item('mcpToolCall', { server: 'other', tool: 'render', arguments: {} }, 'item/started'),
+      item('mcpToolCall', { server: 'codex', arguments: {} }, 'item/started'),
+      turnCompleted('completed'),
+    )
+    await expect(collecting).resolves.toEqual([
+      { type: 'turn-started', nativeId: 'thread-1' },
+      { type: 'tool-call', callId: 'item-1', name: 'mcp__codex__call_tool', input: { name: 'dv_proj_state' }, mcpTool: 'call_tool' },
+      { type: 'tool-call', callId: 'item-1', name: 'mcp__other__render', input: {} },
+      { type: 'tool-call', callId: 'item-1', name: 'mcp__codex__tool', input: {} },
+      { type: 'turn-completed' },
+    ])
+    await run.dispose()
+  })
+
   it('renders default MCP identity and empty dynamic content', async () => {
     const { child, run } = await startRun()
     const collecting = drain(run)

@@ -35,6 +35,8 @@ Environment the patch reads: `DV_PROJECTS_FOLDER` (the DreamVerse folder that ho
 
 The chat composer exposes the operator model and reasoning-effort picker from [`ui-model-selection`](../../client/ui-model-selection/README.md). `agent-default-model` sets the initial route; a session selection applies to its next request without changing an in-flight request. This control selects the operator LLM. Generation models remain selected separately through the DreamVerse model catalog.
 
+A conversation run by an external harness (Claude Code, OpenCode, Codex) reaches the `dv_*` tools and `skill` through `mcp-host`. The `operator-external` row lists 16 core tools with full definitions and defers the others behind `find_tools` and `call_tool`, which cuts the tool definitions the harness sends on every request from about 18,600 to about 4,800 tokens ([MCP grant](../../external/operator-external/README.md#mcp-grant)).
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

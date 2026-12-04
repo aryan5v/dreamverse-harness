@@ -85,6 +85,7 @@
     "@deepseek-ai/dsh-system-prompt": "workspace:*",
     "@deepseek-ai/dsh-tool-skill": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
-    "@dv/fastvideo-generation-client": "workspace:*"
+    "@dv/fastvideo-generation-client": "workspace:*",
+    "@modelcontextprotocol/client": "2.0.0"
   }
 }

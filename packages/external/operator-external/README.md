@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers one conversation operator per `ctx.externalHarness` provider. A Session whose durable `agentPreset` is `operator:<provider>` runs each turn on that harness: the operator opens `turn/start`, `user/message`, and `step/start`, starts one provider run with the Session's cwd, MCP grant, and stored native id, maps the normalized events onto `agent/assistant-stream`, `assistant/message`, `tool/call`, and `tool/result`, bridges approvals through `ctx.approval`, and closes `step/end` and `turn/end` with an explicit reason. Every chat-visible fact is a Session event.
+Registers one conversation operator per `ctx.externalHarness` provider. A Session whose durable `agentPreset` is `operator:<provider>` runs each turn on that harness: the operator opens `turn/start`, `user/message`, and `step/start`, starts one provider run with the Session's cwd, MCP grant, and stored native id, maps the normalized events onto `agent/assistant-stream`, `assistant/message`, `tool/call`, and `tool/result`, bridges approvals through `ctx.approval`, and closes `step/end` and `turn/end` with an explicit reason. Every chat-visible fact is a Session event. By default the MCP grant defers every tool outside the configured `directTools`, so the harness pays for only those definitions on each request.
 
 ## Table of Contents
 
@@ -31,8 +31,20 @@ Mount the plugin after the external-harness service and any provider:
 ```ts
 import OperatorExternal from '@deepseek-ai/dsh-operator-external'
 
-await ctx.plugin(OperatorExternal, { permissionMode: 'supervised' })
+await ctx.plugin(OperatorExternal, {
+  permissionMode: 'supervised',
+  toolExposure: 'deferred',
+  directTools: ['skill', 'dv_proj_state', 'dv_shot_render'],
+})
 ```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `permissionMode` | `supervised` | Permission level passed to every provider run; see [Approvals](#approvals) |
+| `toolExposure` | `deferred` | `all` lists every tool the grant allows; `deferred` lists `directTools` plus the MCP host's `find_tools` and `call_tool` |
+| `directTools` | `[]` | Tool names listed with full definitions under `deferred`; ignored under `all` |
+
+A `directTools` entry outside the grant filter (`dv_*` or `skill`) fails the plugin load with an error that names it. A name the conversation does not register is not listed.
 
 The plugin writes no operator for a provider it already knows, covers providers mounted later through `external-harness/provider-added`, and removes every operator when its fiber unloads. Route a conversation to it with `agentPresetForOperator(providerName)` in the Session's `agentPreset`, and resume with the same durable value.
 
@@ -44,8 +56,8 @@ The plugin writes no operator for a provider it already knows, covers providers 
 | `turn-started` | live turn-started signal; a changed native id is appended as an ignorable `external-harness/native-session` event |
 | `text-delta` / `reasoning-delta` | `agent/assistant-stream` start/chunk frames, then the assembled `assistant/message` |
 | `message` | the same assistant stream as one whole text block |
-| `tool-call` | `tool/call` with the harness name and raw arguments |
-| `tool-result` | `tool/result` with `meta.externalHarness` and, when failed, an error identity |
+| `tool-call` | `tool/call` with the harness name and raw arguments; a call that reached the MCP grant records the deployment tool, see [MCP grant](#mcp-grant) |
+| `tool-result` | `tool/result` with `meta.externalHarness`, the harness name as `meta.harnessTool` when the recorded name differs, and, when failed, an error identity |
 | `turn-completed` | usage on the settled `assistant/message` |
 | `error` | `agent/error` and a `turn/end` with the `error` reason |
 
@@ -59,12 +71,24 @@ In `supervised` mode the operator's `approve` bridge calls `ctx.approval.request
 <a id="mcp-grant"></a>
 ## MCP grant
 
-When a deployment mounts an `mcpHost` service, the operator mints one grant per conversation with `allow: name => name.startsWith('dv_')`, passes its URL and headers on every start spec, and revokes it when the conversation disposes. Without the service, the start spec carries `mcp: null` and the harness runs with only its native tools.
+When a deployment mounts an `mcpHost` service, the operator mints one grant per conversation that allows the `dv_*` tools and the `skill` loader, passes its URL and headers on every start spec, and revokes it when the conversation disposes. Without the service, the start spec carries `mcp: null` and the harness runs with only its native tools.
+
+Under `deferred` exposure the grant passes `direct: name => directTools.includes(name)` to [`mcpHost.open`](../../mcp/mcp-host/README.md#deferring-tools): the harness lists the direct tools plus `find_tools`, whose description names every deferred tool, and `call_tool`, which runs a deferred tool through the same pipeline and approval as a direct call. The DreamVerse bundle lists 16 direct tools; for its 70 exposed tools, the `tools/list` payload falls from 74,539 to 19,121 characters, about 18,600 to 4,800 tokens per harness request. A deferred tool costs one `find_tools` round trip before its first call in a conversation.
+
+A provider sets `mcpTool` on a `tool-call` event that targets the grant's server, so the recorded `tool/call` names the deployment tool rather than the harness's prefixed name, and DreamVerse tool cards key on the same name as for a DSH-model call:
+
+| Provider | Harness name | Recorded name |
+|---|---|---|
+| Claude Code | `mcp__<server>__dv_shot_render` | `dv_shot_render` |
+| Codex | `mcp__<server>__dv_shot_render`, from the item's `server` and `tool` | `dv_shot_render` |
+| OpenCode | `<server>_dv_shot_render`, with characters outside `[A-Za-z0-9_-]` in the server name replaced by `_` | `dv_shot_render` |
+
+For `call_tool`, the recorded `tool/call` names the tool in the call's `name` and records its `arguments` (an empty object when absent). A `call_tool` input without a string `name` and a `find_tools` call are recorded under the gateway name. The harness's own name stays in the result's `meta.harnessTool`.
 
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the ordinary Session events it appends, which the existing conversation surfaces render.
+Indirectly, through the ordinary Session events it appends, which the existing conversation surfaces render. The harness model sees the MCP grant's tool listing; `toolExposure` and `directTools` choose how many tool definitions that listing carries on every harness request ([MCP grant](#mcp-grant)).
 
 #### KV Cache effect
 
@@ -78,6 +102,7 @@ No direct effect; the operator assembles no DSH model request.
 - **The pending inbox is in memory** — input queued while a turn runs is lost if the process exits before the turn claims it.
 - **The native-id event is ignorable** — `external-harness/native-session` carries `ignorable: true`, so a runtime that does not declare the type skips it instead of refusing the log.
 - **One provider per operator id** — two provider instances for the same harness need distinct names.
+- **The grant filter is fixed** — grants allow `dv_*` tools and `skill`; `directTools` selects among them and cannot widen the filter.
 
 <a id="dev-note"></a>
 ### Dev Note

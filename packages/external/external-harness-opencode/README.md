@@ -76,7 +76,7 @@ The ruleset is ordered so a specific allow overrides the broad ask; the provider
 |---|---|
 | session creation | `turn-started` with the native session id |
 | `message.part.updated` / `message.part.delta` text and reasoning | `text-delta` / `reasoning-delta`, emitting only the increment each frame adds |
-| `message.part.updated` tool pending, running, completed, error | `tool-call` then `tool-result` with the harness output and error flag |
+| `message.part.updated` tool pending, running, completed, error | `tool-call` then `tool-result` with the harness output and error flag; a tool named `<server>_<tool>`, with characters outside `[A-Za-z0-9_-]` in `spec.mcp.name` replaced by `_`, carries `<tool>` as `mcpTool` |
 | `message.updated` assistant tokens | summed into the `turn-completed` usage |
 | `session.idle` | `turn-completed` with the accumulated usage |
 | `session.error` | `error` with the harness error name and detail |

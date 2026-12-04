@@ -33,6 +33,17 @@ export class OpencodeEventMapper {
   private readonly roles = new Map<string, string>()
   private readonly tools = new Map<string, ToolEmission>()
   private readonly usage = new Map<string, { input: number; output: number }>()
+  private readonly mcpPrefix: string | undefined
+
+  /**
+   * @param mcpServer - server name of the run's MCP grant, when the run has
+   *   one. OpenCode names a tool of MCP server `<server>` `<server>_<tool>`
+   *   after replacing every character outside `[A-Za-z0-9_-]` in both parts
+   *   with `_`, so a call under that prefix carries the bare `<tool>` as `mcpTool`.
+   */
+  constructor(mcpServer?: string) {
+    this.mcpPrefix = mcpServer === undefined ? undefined : `${mcpServer.replace(/[^A-Za-z0-9_-]/g, '_')}_`
+  }
 
   /**
    * Translate one OpenCode event.
@@ -112,7 +123,8 @@ export class OpencodeEventMapper {
     const events: ExternalHarnessEvent[] = []
     if (!emission.call && status !== undefined && status !== 'pending') {
       emission.call = true
-      events.push({ type: 'tool-call', callId: callID, name: tool, input: state['input'] ?? {} })
+      const mcpTool = this.mcpPrefix !== undefined && tool.startsWith(this.mcpPrefix) ? tool.slice(this.mcpPrefix.length) : undefined
+      events.push({ type: 'tool-call', callId: callID, name: tool, input: state['input'] ?? {}, ...mcpTool === undefined ? {} : { mcpTool } })
     }
     if (!emission.result && (status === 'completed' || status === 'error')) {
       emission.result = true

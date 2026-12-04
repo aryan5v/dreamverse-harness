@@ -44,7 +44,7 @@ async function mount(options: {
   await ctx.plugin(ExternalHarnessService)
   const provider = new ManualProvider(OPERATOR)
   ctx.externalHarness.registerProvider(provider)
-  await ctx.plugin(OperatorPlugin, { permissionMode: options.permissionMode ?? 'supervised' })
+  await ctx.plugin(OperatorPlugin, { permissionMode: options.permissionMode ?? 'supervised', toolExposure: 'deferred', directTools: [] })
   return { ctx, provider }
 }
 
@@ -203,6 +203,47 @@ describe('operator turn lifecycle', () => {
       error: { name: 'Bash', code: 'EXTERNAL_HARNESS_TOOL' },
       meta: { externalHarness: true },
     })
+    await handle.dispose()
+  })
+
+  it('records the deployment tool a grant call reached, unwrapping call_tool into its target and arguments', async () => {
+    const { ctx, provider } = await mount()
+    const handle = await createAgent(ctx)
+    handle.agent.followup(userMessage('cut'))
+    const run = await provider.nextRun()
+    run.emit({ type: 'tool-call', callId: 'direct', name: 'mcp__claude-code__dv_shot_render', mcpTool: 'dv_shot_render', input: { shot: 's1' } })
+    run.emit({ type: 'tool-result', callId: 'direct', output: 'rendered', isError: false })
+    run.emit({
+      type: 'tool-call',
+      callId: 'deferred',
+      name: 'mcp__claude-code__call_tool',
+      mcpTool: 'call_tool',
+      input: { name: 'dv_timeline_clip_add', arguments: { clip: 'c1' } },
+    })
+    run.emit({ type: 'tool-result', callId: 'deferred', output: 'clip missing', isError: true })
+    run.emit({ type: 'tool-call', callId: 'search', name: 'mcp__claude-code__find_tools', mcpTool: 'find_tools', input: { query: 'clip' } })
+    run.emit({ type: 'tool-call', callId: 'open', name: 'mcp__claude-code__call_tool', mcpTool: 'call_tool', input: { name: 'dv_proj_state' } })
+    run.emit({ type: 'turn-completed' })
+    run.finish()
+    await handle.agent.whenIdle()
+
+    const events = eventsOf(handle.agent)
+    expect(events.filter(event => event.type === 'tool/call').map(event => [event.data.name, event.data.arguments])).toEqual([
+      ['dv_shot_render', '{"shot":"s1"}'],
+      ['dv_timeline_clip_add', '{"clip":"c1"}'],
+      ['find_tools', '{"query":"clip"}'],
+      ['dv_proj_state', '{}'],
+    ])
+    const results = events.filter(event => event.type === 'tool/result')
+    expect(results.map(event => [event.data.error, event.data.meta])).toEqual([
+      [undefined, { externalHarness: true, harnessTool: 'mcp__claude-code__dv_shot_render' }],
+      [
+        { name: 'dv_timeline_clip_add', code: 'EXTERNAL_HARNESS_TOOL' },
+        { externalHarness: true, harnessTool: 'mcp__claude-code__call_tool' },
+      ],
+      [{ name: 'find_tools', code: 'EXTERNAL_HARNESS_UNSETTLED' }, { externalHarness: true, harnessTool: 'mcp__claude-code__find_tools' }],
+      [{ name: 'dv_proj_state', code: 'EXTERNAL_HARNESS_UNSETTLED' }, { externalHarness: true, harnessTool: 'mcp__claude-code__call_tool' }],
+    ])
     await handle.dispose()
   })
 

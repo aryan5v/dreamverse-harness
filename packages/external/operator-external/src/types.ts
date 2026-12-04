@@ -1,7 +1,8 @@
 /**
  * Types owned by the external-operator package: the Session event that records
- * a harness's native thread id, and the local view of the optional MCP host
- * service the operator injects into a harness run.
+ * a harness's native thread id, the local view of the optional MCP host
+ * service the operator injects into a harness run, and the resolved tool
+ * exposure of its grants.
  *
  * @module @deepseek-ai/dsh-operator-external/types
  */
@@ -27,7 +28,30 @@ export interface McpHost {
     allow(name: string): boolean
     /** Server name the harness registers the endpoint under; defaults to the host's own name. */
     readonly name?: string
+    /** Whether one allowed tool is listed with its full definition; absent lists every allowed tool. */
+    direct?(name: string): boolean
   }): McpGrant
+}
+
+/**
+ * The tool exposure every operator grant uses, resolved once from the plugin
+ * config: which tools the grant allows and, under deferred exposure, which
+ * allowed tools it lists directly.
+ */
+export interface McpExposure {
+  /**
+   * Whether the grant allows a tool.
+   * @param name - registered tool name.
+   * @returns whether the harness may see and call the tool.
+   */
+  readonly allow: (name: string) => boolean
+  /**
+   * Whether the grant lists an allowed tool with its full definition; absent
+   * under `all` exposure, where every allowed tool is listed.
+   * @param name - registered tool name that {@link allow} accepted.
+   * @returns whether the tool is listed directly instead of deferred.
+   */
+  readonly direct?: (name: string) => boolean
 }
 
 /** One live MCP grant: the harness-facing endpoint, its headers, and its revoker. */

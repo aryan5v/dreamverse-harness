@@ -145,6 +145,12 @@ export type ExternalHarnessEvent =
     readonly name: string
     /** Raw harness tool input; serialized to JSON when recorded in the Session log. */
     readonly input: unknown
+    /**
+     * The tool's own name on the {@link ExternalHarnessSpec.mcp} endpoint when
+     * the call targets that endpoint, without the harness's server-name
+     * prefix; absent for native harness tools and other MCP servers.
+     */
+    readonly mcpTool?: string
   }
   | {
     /** The harness completed one of its own tool calls. */

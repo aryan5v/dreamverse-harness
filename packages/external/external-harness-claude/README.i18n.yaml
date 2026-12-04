@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/external/external-harness-claude/README.md
-README.md: 2e6cdd6a423fb9f8a2c4ec85fb0094d2b2f177bb
-README.zh.md: e71fab71a509ccf49ce5cf94a7f60c50475f3f70
+README.md: 77649087b15ba0fe0985b95ff9b2af2281a36569
+README.zh.md: 2619188d2196c32eee9f917d979000ec79e583d8

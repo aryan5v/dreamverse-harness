@@ -2373,6 +2373,9 @@ importers:
       '@dv/fastvideo-generation-client':
         specifier: workspace:*
         version: link:../../dv/fastvideo-generation-client
+      '@modelcontextprotocol/client':
+        specifier: 2.0.0
+        version: 2.0.0
 
   packages/bundle/headless:
     dependencies:

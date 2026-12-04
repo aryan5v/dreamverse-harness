@@ -109,16 +109,21 @@ function mapStreamEvent(event: unknown): ExternalHarnessEvent[] {
  * Translate one assistant message: an API error becomes a terminal error, and
  * `tool_use` blocks become tool calls. Text and reasoning blocks are skipped
  * because the same turn already streamed them as deltas under
- * `includePartialMessages`.
+ * `includePartialMessages`. Claude Code names a tool of MCP server `<server>`
+ * `mcp__<server>__<tool>`, so a call under the spec's server prefix carries
+ * the bare `<tool>` as `mcpTool`.
  */
-function mapAssistantMessage(message: SdkMessage): ExternalHarnessEvent[] {
+function mapAssistantMessage(message: SdkMessage, mcpServer: string | undefined): ExternalHarnessEvent[] {
   if (typeof message.error === 'string') return [{ type: 'error', message: message.error }]
   const content = contentBlocks(message)
   if (content === undefined) return []
+  const prefix = mcpServer === undefined ? undefined : `mcp__${mcpServer}__`
   const events: ExternalHarnessEvent[] = []
   for (const block of content) {
     if (block.type !== 'tool_use' || typeof block.id !== 'string' || typeof block.name !== 'string') continue
-    events.push({ type: 'tool-call', callId: block.id, name: block.name, input: block.input })
+    const name = block.name
+    const mcpTool = prefix !== undefined && name.startsWith(prefix) ? name.slice(prefix.length) : undefined
+    events.push({ type: 'tool-call', callId: block.id, name, input: block.input, ...mcpTool === undefined ? {} : { mcpTool } })
   }
   return events
 }
@@ -166,9 +171,10 @@ function mapResult(message: SdkMessage): ExternalHarnessEvent[] {
 /**
  * Translate one official SDK message into zero or more normalized events.
  * @param message - one SDK message, verbatim.
+ * @param mcpServer - server name of the run's MCP grant, when the run has one.
  * @returns the events this message contributes, in order.
  */
-export function mapSdkMessage(message: SdkMessage): ExternalHarnessEvent[] {
+export function mapSdkMessage(message: SdkMessage, mcpServer?: string): ExternalHarnessEvent[] {
   switch (message.type) {
     case 'system':
       return message.subtype === 'init' && typeof message.session_id === 'string'
@@ -177,7 +183,7 @@ export function mapSdkMessage(message: SdkMessage): ExternalHarnessEvent[] {
     case 'stream_event':
       return mapStreamEvent(message.event)
     case 'assistant':
-      return mapAssistantMessage(message)
+      return mapAssistantMessage(message, mcpServer)
     case 'user':
       return mapUserMessage(message)
     case 'result':

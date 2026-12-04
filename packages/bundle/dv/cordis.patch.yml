@@ -358,16 +358,12 @@
         preferredOptions:
           llm-pi-ai/openai-codex: device_code
 
-# Bring your harness: external agent harnesses (Claude Code, OpenCode) can run a conversation as its operator. mcp-host
-# serves the conversation's dv_* tools to the harness over loopback MCP with a per-conversation token; operator-external
-# registers one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN credential (the
-# Claude subscription card) or, when it is unset, the user's own Claude Code login. OpenCode spawns an owned
-# `opencode serve` and uses the user's own `opencode auth login` or the OPENCODE_API_KEY credential.
-# Bring your harness: external agent harnesses (Claude Code, Codex) can run a conversation as its operator. mcp-host
-# serves the conversation's dv_* tools to the harness over loopback MCP with a per-conversation token; operator-external
-# registers one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN credential (the
-# Claude subscription card) or, when it is unset, the user's own Claude Code login. Codex reuses the user's own Codex
-# login or its configured CODEX_HOME.
+# Bring your harness: external agent harnesses (Claude Code, OpenCode, Codex) can run a conversation as its operator.
+# mcp-host serves the conversation's dv_* tools to the harness over loopback MCP with a per-conversation token;
+# operator-external registers one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN
+# credential (the Claude subscription card) or, when it is unset, the user's own Claude Code login. OpenCode spawns an
+# owned `opencode serve` and uses the user's own `opencode auth login` or the OPENCODE_API_KEY credential. Codex reuses
+# the user's own Codex login or its configured CODEX_HOME.
 - insert:
     - id: mcp-host
       name: '@deepseek-ai/dsh-mcp-host'
@@ -381,6 +377,28 @@
       name: '@deepseek-ai/dsh-external-harness-codex'
     - id: operator-external
       name: '@deepseek-ai/dsh-operator-external'
+      config:
+        # The harness sees these tools' full definitions on every turn; it finds and runs every other dv_* tool through
+        # mcp-host's find_tools and call_tool. The set is the tools of the directing skill and of one shot's render
+        # loop: project state, models, render and generate, import, still, inspect, canvas, export.
+        toolExposure: deferred
+        directTools:
+          - skill
+          - dv_proj_state
+          - dv_proj_wait
+          - dv_proj_create
+          - dv_models_list
+          - dv_models_get
+          - dv_models_select
+          - dv_shot_render
+          - dv_image_generate
+          - dv_audio_generate
+          - dv_asset_import
+          - dv_asset_grab_still
+          - dv_inspect_image
+          - dv_inspect_asset
+          - dv_canvas_read
+          - dv_timeline_export
 
 - id: agent-default-model
   config:

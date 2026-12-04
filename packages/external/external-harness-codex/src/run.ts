@@ -160,6 +160,7 @@ export async function startCodexRun(
     permissionMode: spec.permissionMode,
     approve: spec.approve,
     ...options.onError === undefined ? {} : { onError: options.onError },
+    ...spec.mcp === null ? {} : { mcpServer: spec.mcp.name },
   })
   // Draining stderr keeps a noisy app-server from blocking on a full pipe.
   stderr.resume()

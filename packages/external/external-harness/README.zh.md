@@ -51,7 +51,7 @@ operator 每次部署解析一次 `permissionMode`。provider 将 `supervised`�
 <a id="event-vocabulary"></a>
 ## 事件词汇表
 
-`ExternalHarnessEvent` 是封闭联合：`turn-started`、`text-delta`、`reasoning-delta`、`message`、`tool-call`、`tool-result`、`turn-completed`、`error`。provider 对同一内容要么发出 `text-delta`/`reasoning-delta` 增量，要么发出整条 `message`，二者不可兼发，以便 operator 恰好结算一条 assistant 消息。
+`ExternalHarnessEvent` 是封闭联合：`turn-started`、`text-delta`、`reasoning-delta`、`message`、`tool-call`、`tool-result`、`turn-completed`、`error`。provider 对同一内容要么发出 `text-delta`/`reasoning-delta` 增量，要么发出整条 `message`，二者不可兼发，以便 operator 恰好结算一条 assistant 消息。指向 spec 的 MCP 端点的 `tool-call` 以 `mcpTool` 携带该端点自身的工具名（不含 harness 的服务器名前缀），以便 operator 记录部署工具。
 
 <a id="model-experience"></a>
 ## 模型体验

@@ -29,12 +29,16 @@ import type { Scope } from '@deepseek-ai/dsh-scope'
 import type { Session, SessionId, TurnEndReason } from '@deepseek-ai/dsh-session'
 // Side-effect type import: declaration-merges `ctx.approval` used by the approval bridge.
 import type {} from '@deepseek-ai/dsh-user-approval'
+import { loggedToolCall } from './exposure.ts'
 import { OperatorStreamAttempt } from './stream.ts'
-import type { McpGrant } from './types.ts'
+import type { McpExposure, McpGrant } from './types.ts'
 
-/** Harness tool identity carried while its call has no recorded result. */
+/** Tool identity carried while its call has no recorded result. */
 interface OpenToolCall {
+  /** Recorded `tool/call` name. */
   readonly name: string
+  /** The harness's own tool name, when it differs from the recorded name. */
+  readonly harnessTool?: string
 }
 
 /** Mutable per-turn results collected from the provider's event stream. */
@@ -93,6 +97,15 @@ function toolArguments(input: unknown): string {
   // JSON.stringify returns undefined for the values JSON cannot represent.
   const serialized = JSON.stringify(input) as string | undefined
   return serialized ?? 'null'
+}
+
+/**
+ * Build the `tool/result` meta of one harness tool call. `harnessTool` keeps
+ * the name the harness model called when the recorded `tool/call` names the
+ * deployment tool instead.
+ */
+function resultMeta(call: OpenToolCall | undefined): { externalHarness: true; harnessTool?: string } {
+  return call?.harnessTool === undefined ? { externalHarness: true } : { externalHarness: true, harnessTool: call.harnessTool }
 }
 
 /** Plain in-memory pending-message lists owned by one operator agent. */
@@ -224,6 +237,7 @@ export class OperatorAgent implements Agent {
    * @param session - the live durable session this operator drives.
    * @param provider - the external harness provider backing this conversation.
    * @param permissionMode - the process-local permission level passed to each run.
+   * @param exposure - the tool filter and direct-listing predicate of this agent's MCP grant.
    * @param initial - resumed turn number and recorded native thread id.
    */
   constructor(
@@ -233,6 +247,7 @@ export class OperatorAgent implements Agent {
     readonly session: Session,
     private readonly provider: ExternalHarnessProvider,
     private readonly permissionMode: ExternalHarnessPermissionMode,
+    private readonly exposure: McpExposure,
     initial: OperatorInitialState,
   ) {
     this.dispatch = agentEvents(runtimeCtx, this)
@@ -523,16 +538,18 @@ export class OperatorAgent implements Agent {
       case 'reasoning-delta':
         attempt.pushReasoning(event.text)
         return
-      case 'tool-call':
-        this.openTools.set(event.callId, { name: event.name })
+      case 'tool-call': {
+        const call = loggedToolCall(event)
+        this.openTools.set(event.callId, call.name === event.name ? { name: call.name } : { name: call.name, harnessTool: event.name })
         this.session.append('tool/call', {
           turn,
           step,
           callId: brandString<ToolCallId>(event.callId),
-          name: event.name,
-          arguments: toolArguments(event.input),
+          name: call.name,
+          arguments: toolArguments(call.input),
         })
         return
+      }
       case 'tool-result': {
         const open = this.openTools.get(event.callId)
         this.openTools.delete(event.callId)
@@ -545,7 +562,7 @@ export class OperatorAgent implements Agent {
             isError: event.isError,
           }),
           ...event.isError ? { error: { name: open?.name ?? 'external-tool', code: 'EXTERNAL_HARNESS_TOOL' } } : {},
-          meta: { externalHarness: true },
+          meta: resultMeta(open),
         }, { surfaceOp: 'append' })
         return
       }
@@ -640,7 +657,7 @@ export class OperatorAgent implements Agent {
           isError: true,
         }),
         error: { name: call.name, code: 'EXTERNAL_HARNESS_UNSETTLED' },
-        meta: { externalHarness: true },
+        meta: resultMeta(call),
       }, { surfaceOp: 'append' })
     }
     this.openTools.clear()
@@ -651,11 +668,12 @@ export class OperatorAgent implements Agent {
     if (this.mcpGrant !== undefined) return this.mcpGrant
     const host = this.ctx.get('mcpHost')
     if (host === undefined) return undefined
+    const { allow, direct } = this.exposure
     this.mcpGrant = host.open({
       sessionId: this.id,
       name: this.provider.name,
-      // DreamVerse tools plus the skill loader, so the harness can read a model's prompt skill before it renders.
-      allow: name => name.startsWith('dv_') || name === 'skill',
+      allow,
+      ...direct === undefined ? {} : { direct },
     })
     return this.mcpGrant
   }

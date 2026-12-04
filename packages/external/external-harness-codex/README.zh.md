@@ -38,6 +38,8 @@ await ctx.plugin(ExternalHarnessCodex, {
 
 认证复用用户自己的 Codex 登录（`codex login`）。设置 `codexHome` 会为子 app-server 导出 `CODEX_HOME`，从而在无需独立凭据流程的情况下隔离账户。
 
+`spec.mcp.name` 服务器上的 `mcpToolCall` 条目成为名为 `mcp__<server>__<tool>` 的 `tool-call`，并以 `mcpTool` 携带条目的 `tool`；其他服务器上的条目不携带 `mcpTool`。
+
 <a id="configuration"></a>
 ## 配置
 

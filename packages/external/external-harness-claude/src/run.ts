@@ -59,11 +59,13 @@ class ClaudeCodeRun implements ExternalHarnessRun {
    * @param q - the published SDK query.
    * @param detach - removes the caller-abort listener installed at start.
    * @param onError - host diagnostic sink for best-effort failures.
+   * @param mcpServer - server name of the run's MCP grant, when the run has one.
    */
   constructor(
     private readonly q: Query,
     private readonly detach: () => void,
     private readonly onError: ((error: unknown) => void) | undefined,
+    private readonly mcpServer: string | undefined,
   ) {}
 
   /** The native Claude Code session id, once the SDK reported it. */
@@ -78,7 +80,7 @@ class ClaudeCodeRun implements ExternalHarnessRun {
 
   private async *translate(): AsyncGenerator<ExternalHarnessEvent> {
     for await (const message of this.q) {
-      for (const event of mapSdkMessage(message)) {
+      for (const event of mapSdkMessage(message, this.mcpServer)) {
         if (event.type === 'turn-started' && event.nativeId !== undefined) this.native = event.nativeId
         yield event
       }
@@ -147,7 +149,7 @@ export function startClaudeCodeRun(
   }
   try {
     const q = officialQuery({ prompt: spec.prompt, options: queryOptions })
-    return Promise.resolve(new ClaudeCodeRun(q, detach, options.onError))
+    return Promise.resolve(new ClaudeCodeRun(q, detach, options.onError, spec.mcp?.name))
   } catch (error: unknown) {
     detach()
     return Promise.reject(error instanceof Error ? error : new Error(String(error)))

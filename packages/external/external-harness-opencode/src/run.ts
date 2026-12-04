@@ -95,7 +95,7 @@ function permissionRequest(raw: unknown): PermissionAsk | undefined {
 
 /** One live OpenCode turn: the native session id, the event translation, and teardown. */
 class OpencodeRun implements ExternalHarnessRun {
-  private readonly mapper = new OpencodeEventMapper()
+  private readonly mapper: OpencodeEventMapper
   private readonly control = new AbortController()
   private disposed = false
 
@@ -112,7 +112,9 @@ class OpencodeRun implements ExternalHarnessRun {
     private readonly sessionID: string,
     private readonly spec: ExternalHarnessSpec,
     private readonly onError: ((error: unknown) => void) | undefined,
-  ) {}
+  ) {
+    this.mapper = new OpencodeEventMapper(spec.mcp?.name)
+  }
 
   /** The native OpenCode session id, known as soon as the run starts. */
   nativeId(): string | undefined {

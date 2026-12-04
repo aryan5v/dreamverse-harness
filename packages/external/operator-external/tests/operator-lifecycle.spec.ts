@@ -43,7 +43,7 @@ async function mount(options: { persistent?: string } = {}): Promise<Harness> {
   await ctx.plugin(ExternalHarnessService)
   const provider = new ManualProvider(OPERATOR)
   ctx.externalHarness.registerProvider(provider)
-  await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised' })
+  await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: [] })
   return { ctx, provider }
 }
 
@@ -283,6 +283,58 @@ describe('operator resume', () => {
 })
 
 describe('operator MCP grant', () => {
+  it('lists only the configured direct tools under the default deferred exposure', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(ExternalHarnessService)
+    const provider = new ManualProvider(OPERATOR)
+    ctx.externalHarness.registerProvider(provider)
+    await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: ['dv_shot_render', 'skill'] })
+    const open = vi.fn((_options: { allow(name: string): boolean; direct?(name: string): boolean }) => ({
+      url: 'http://127.0.0.1:9/mcp', headers: {}, revoke: () => {},
+    }))
+    ctx.provide('mcpHost', { open })
+    const handle = await createAgent(ctx)
+    handle.agent.followup(userMessage('draw a shot'))
+    await runTurn(provider, (run) => { run.emit({ type: 'turn-completed' }) })
+    await handle.agent.whenIdle()
+
+    const options = open.mock.calls[0]?.[0]
+    expect(options?.direct?.('dv_shot_render')).toBe(true)
+    expect(options?.direct?.('skill')).toBe(true)
+    expect(options?.direct?.('dv_timeline_clip_add')).toBe(false)
+    await handle.dispose()
+  })
+
+  it('opens a grant without a direct predicate under all exposure', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(ExternalHarnessService)
+    const provider = new ManualProvider(OPERATOR)
+    ctx.externalHarness.registerProvider(provider)
+    await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'all', directTools: ['dv_shot_render'] })
+    const open = vi.fn((_options: object) => ({ url: 'http://127.0.0.1:9/mcp', headers: {}, revoke: () => {} }))
+    ctx.provide('mcpHost', { open })
+    const handle = await createAgent(ctx)
+    handle.agent.followup(userMessage('draw a shot'))
+    await runTurn(provider, (run) => { run.emit({ type: 'turn-completed' }) })
+    await handle.agent.whenIdle()
+
+    expect(open.mock.calls[0]?.[0]).not.toHaveProperty('direct')
+    await handle.dispose()
+  })
+
+  it('fails to load when directTools names a tool the grant does not expose', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(ExternalHarnessService)
+    await expect(ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: ['dv_shot_render', 'bash', 'read'] }))
+      .rejects.toThrow('directTools "bash", "read" are not exposed to external harnesses')
+  })
+
   it('opens a grant limited to dv_ tools and the skill loader, and revokes it on dispose', async () => {
     const { ctx, provider } = await mount()
     const revoke = vi.fn()
@@ -423,7 +475,7 @@ describe('operator lifecycle and inbox', () => {
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(ExternalHarnessService)
     ctx.externalHarness.registerProvider(new ManualProvider('claude-code'))
-    const fiber = await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised' })
+    const fiber = await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: [] })
     expect(ctx.agents.operators()).toContain('claude-code')
     await fiber.dispose()
     expect(ctx.agents.operators()).not.toContain('claude-code')

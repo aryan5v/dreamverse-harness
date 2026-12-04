@@ -62,6 +62,24 @@ describe('mapSdkMessage assistant and user messages', () => {
     }))).toEqual([{ type: 'tool-call', callId: 'call-1', name: 'Bash', input: { command: 'ls' } }])
   })
 
+  it('carries the bare MCP tool name for a tool of the run\'s MCP server', () => {
+    const assistant = message({
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'tool_use', id: 'call-1', name: 'mcp__claude-code__call_tool', input: { name: 'dv_proj_state' } },
+          { type: 'tool_use', id: 'call-2', name: 'mcp__other__dv_proj_state', input: {} },
+          { type: 'tool_use', id: 'call-3', name: 'Bash', input: {} },
+        ],
+      },
+    })
+    expect(mapSdkMessage(assistant, 'claude-code')).toEqual([
+      { type: 'tool-call', callId: 'call-1', name: 'mcp__claude-code__call_tool', input: { name: 'dv_proj_state' }, mcpTool: 'call_tool' },
+      { type: 'tool-call', callId: 'call-2', name: 'mcp__other__dv_proj_state', input: {} },
+      { type: 'tool-call', callId: 'call-3', name: 'Bash', input: {} },
+    ])
+  })
+
   it('maps an assistant error classification to a terminal error', () => {
     expect(mapSdkMessage(message({
       type: 'assistant',
