@@ -2,6 +2,7 @@
 /** The ChatGPT card: unavailable without the authorization namespace, the sign-in attempt, and the route written after it. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { OpenAiLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { CHATGPT_ROUTE, chatGptCard, enableChatGptRoute } from '../src/client/chatgpt.tsx'
 import { createChatGptSignIn } from '../src/client/sign-in.ts'
 import { fakeHost, fakeRemote } from './support.client.ts'
@@ -24,7 +25,7 @@ function mount(options: Parameters<typeof fakeRemote>[0] = {}, hostOptions: Para
 
 it('describes the card', () => {
   const { card } = mount()
-  expect(card).toMatchObject({ id: 'chatgpt', name: 'ChatGPT', routes: [CHATGPT_ROUTE], provides: ['llm'] })
+  expect(card).toMatchObject({ id: 'chatgpt', name: 'ChatGPT', routes: [CHATGPT_ROUTE], provides: ['llm'], logo: OpenAiLogo })
   expect(card.description((_zh, en) => en)).toContain('Sign in with ChatGPT')
 })
 

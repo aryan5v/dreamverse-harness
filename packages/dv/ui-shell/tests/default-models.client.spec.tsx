@@ -123,3 +123,47 @@ it('shows the saved operator, a generic note for other harnesses, and DreamVerse
   const stale = await screen.findByRole('button', { name: 'Run conversations with' })
   expect(stale.textContent).toBe('DDreamVerse')
 })
+
+it('draws brand marks for known routes and operators, and checks the saved choice in each menu', async () => {
+  const providers = createRegistry<CloudModelSettings>(p => [p.id], p => p.name)
+  const source: DefaultModelsProps['source'] = {
+    llmForm: form({ provider: 'anthropic', model: 'sonnet' }),
+    mediaForm: form({ defaults: {}, operator: 'claude-code' }),
+    llmCatalog: vi.fn(async () => ({ groups: [
+      { id: 'anthropic', name: 'Anthropic', models: [{ id: 'sonnet', name: 'Sonnet' }] },
+      { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'chat', name: 'Chat' }] },
+    ], routableProviders: ['anthropic', 'deepseek'] }) as never),
+    mediaCatalog: vi.fn(async () => []),
+    operators: vi.fn(async () => [claude, { id: 'codex', displayName: 'Codex' }]),
+  }
+  render(<DefaultModels source={source} providers={providers} />)
+  const director = await screen.findByRole('button', { name: 'Director LLM' })
+  await waitFor(() => { expect(director.querySelector('svg[data-brand="anthropic"]')).not.toBeNull() })
+  expect(director.querySelector('[title="Sonnet"]')).not.toBeNull()
+  fireEvent.click(director)
+  const llmMenu = screen.getByRole('menu')
+  expect(within(llmMenu).getByRole('menuitem', { name: 'Sonnet' }).className).toMatch(/selected/)
+  expect(within(llmMenu).getByRole('menuitem', { name: 'Chat' }).className).not.toMatch(/selected/)
+  expect(within(llmMenu).getByRole('menuitem', { name: 'Chat' }).textContent).toBe('DChat')
+  fireEvent.click(director)
+  const operator = await screen.findByRole('button', { name: 'Run conversations with' })
+  await waitFor(() => { expect(operator.querySelector('svg[data-brand="claude"]')).not.toBeNull() })
+  fireEvent.click(operator)
+  const operatorMenu = screen.getByRole('menu')
+  expect(within(operatorMenu).getByRole('menuitem', { name: /^Codex · / }).querySelector('svg[data-brand="openai"]')).not.toBeNull()
+  expect(within(operatorMenu).getByRole('menuitem', { name: /^Claude Code · / }).className).toMatch(/selected/)
+})
+
+it('keeps the saved director LLM without a catalog, and closes a menu on Escape', async () => {
+  const providers = createRegistry<CloudModelSettings>(p => [p.id], p => p.name)
+  const source: DefaultModelsProps['source'] = {
+    llmForm: form({ provider: 'deepseek', model: 'chat' }), mediaForm: form({ defaults: {} }),
+    llmCatalog: vi.fn(async () => { throw new Error('offline') }), mediaCatalog: vi.fn(async () => []), operators: vi.fn(async () => []),
+  }
+  render(<DefaultModels source={source} providers={providers} />)
+  await waitFor(() => { expect(source.llmCatalog).toHaveBeenCalled() })
+  expect(screen.getByRole('button', { name: 'Director LLM' }).textContent).toBe('Dchat')
+  fireEvent.click(screen.getByRole('button', { name: 'Video model' }))
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+})

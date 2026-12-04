@@ -7,7 +7,7 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
-import { OperatorMark } from '@dv/ui-kit/operator-glyph.tsx'
+import { operatorLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { DREAMVERSE_NAME, DREAMVERSE_OPERATOR, operatorForNewConversation, type OperatorInfo } from '@dv/ui-kit/operators.ts'
 import { PickerPopover, type PickerItem } from './PickerPopover.tsx'
 import { ProviderGlyph } from './ProviderGlyph.tsx'
@@ -69,7 +69,7 @@ export function LlmPicker(
   const choices = useSyncExternalStore(subscribeLlmPicker, readLlmPickerChoices)
   if (!available) return null
   const glyph = (provider: string, name: string) => <ProviderGlyph logo={logoOf(provider)} name={name} />
-  const operatorGlyph = (id: string, name: string) => <span className={css.glyph} aria-hidden="true"><OperatorMark id={id} name={name} size={12} /></span>
+  const operatorGlyph = (id: string, name: string) => <ProviderGlyph logo={operatorLogo(id)} name={name} />
   const operatorName = (id: string): string => operators.find(operator => operator.id === id)?.displayName ?? id
   const savedOperator = operatorForNewConversation(settings?.value?.operator, operators) ?? DREAMVERSE_OPERATOR
   const runChoices: readonly OperatorInfo[] = operators.length === 0 ? []

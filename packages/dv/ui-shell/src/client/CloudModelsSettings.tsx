@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import { providerName, type CloudAccount, type CloudMedia, type CloudModel, type CloudModelSettings, type CloudSelection } from '@dv/ui-kit/cloud-model-settings.ts'
+import { llmRouteLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, setLlmPickerModel, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
 import { loadOperators } from '@dv/ui-kit/operators.ts'
@@ -21,6 +22,7 @@ import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { createLlmReadiness, type LlmReadiness } from './llm-readiness.ts'
 import { CloudConnections, type AccountState, type SaveResult } from './cloud-connections.ts'
 import { DefaultModels, type DefaultModelsProps } from './DefaultModels.tsx'
+import { MarkTile, TileText } from './mark-tile.tsx'
 import {
   SubscriptionDrawer, SubscriptionRows, SubscriptionTiles, claimsRoute, countConnected, useSubscriptions,
 } from './Subscriptions.tsx'
@@ -68,10 +70,13 @@ const usd = (value: number): string => new Intl.NumberFormat(undefined, {
   style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(value)
 
-/** A provider's logo on a neutral tile. */
-export function ProviderMark({ provider, size = 32 }: { provider: Pick<CloudModelSettings, 'logo'>; size?: number }) {
-  const Logo = provider.logo
-  return <span className={css.mark} style={{ width: size, height: size }}><Logo size={Math.round(size * 0.55)} /></span>
+/**
+ * A provider's logo on a neutral tile.
+ * @param props - the provider and the tile's side in pixels.
+ * @returns the tile.
+ */
+export function ProviderMark({ provider, size = 32 }: { provider: Pick<CloudModelSettings, 'logo' | 'name'>; size?: number }) {
+  return <MarkTile logo={provider.logo} name={provider.name} size={size} />
 }
 
 interface InjectedProps {
@@ -311,7 +316,7 @@ export function Connections({ providers: registry, connections, page, subscripti
           <button type="button" className={css.row} aria-haspopup="dialog"
             aria-label={text(`管理 ${row.entry.displayName}`, `Manage ${row.entry.displayName}`)}
             onClick={() => { setDrawer({ kind: 'llm', provider: row.entry.provider }) }}>
-            <span className={css.initial} aria-hidden="true">{row.entry.displayName.slice(0, 1)}</span>
+            <MarkTile logo={llmRouteLogo(row.entry.provider)} name={row.entry.displayName} size={32} />
             <span className={css.rowText}>
               <strong>{row.entry.displayName}</strong>
               <span className={css.statusLine}><span className={css.dot} data-tone="positive" />{text('密钥已保存', 'Key saved')}</span>
@@ -408,28 +413,22 @@ export function Connections({ providers: registry, connections, page, subscripti
                       {offeredGeneration.map(({ provider }) => <button key={provider.id} type="button" className={css.addTile}
                         onClick={() => { setDrawer({ kind: 'generation', id: provider.id }) }}>
                         <ProviderMark provider={provider} />
-                        <span className={css.tileText}><strong>{provider.name}</strong><span>{provider.domain}</span></span>
-                        {accounts.get(provider.id)?.status === 'connected'
-                          ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
+                        <TileText name={provider.name} detail={provider.domain} connected={accounts.get(provider.id)?.status === 'connected'} />
                       </button>)}
-                      {offered.map(row => <button key={row.entry.provider} type="button" className={css.addTile}
-                        onClick={() => { setDrawer({ kind: 'llm', provider: row.entry.provider }) }}>
-                        <span className={css.initial} aria-hidden="true">{(row.entry.displayName === row.entry.provider
-                          ? providerLabel(row.entry.provider) : row.entry.displayName).slice(0, 1)}</span>
-                        <span className={css.tileText}>
-                          <strong>{row.entry.displayName === row.entry.provider
-                            ? providerLabel(row.entry.provider) : row.entry.displayName}</strong>
-                          <span>{text('语言模型提供商', 'Language model provider')}</span>
-                        </span>
-                        {providerUsable(row) ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
-                      </button>)}
+                      {offered.map((row) => {
+                        const { displayName, provider } = row.entry
+                        const name = displayName === provider ? providerLabel(provider) : displayName
+                        return <button key={row.entry.provider} type="button" className={css.addTile}
+                          onClick={() => { setDrawer({ kind: 'llm', provider: row.entry.provider }) }}>
+                          <MarkTile logo={llmRouteLogo(row.entry.provider)} size={32} name={name} />
+                          <TileText name={name} detail={text('语言模型提供商', 'Language model provider')} connected={providerUsable(row)} />
+                        </button>
+                      })}
                       {piAi === undefined || protocols.length === 0 ? null : <button type="button" className={css.addTile}
                         onClick={() => { setDrawer({ kind: 'custom' }) }}>
-                        <span className={css.initial} aria-hidden="true"><IconLinkOutlineRegular size={14} /></span>
-                        <span className={css.tileText}>
-                          <strong>{text('自定义端点', 'Custom endpoint')}</strong>
-                          <span>{text('OpenAI 兼容的服务器', 'An OpenAI-compatible server')}</span>
-                        </span>
+                        <MarkTile name="" icon={<IconLinkOutlineRegular size={16} />} size={32} />
+                        <TileText name={text('自定义端点', 'Custom endpoint')}
+                          detail={text('OpenAI 兼容的服务器', 'An OpenAI-compatible server')} connected={false} />
                       </button>}
                     </div>
                   </>}
@@ -762,7 +761,7 @@ export function ModelTable({ providers: registry, connections, readiness, loadLl
               <th scope="row">
                 <span className={css.modelCell}>
                   {row.kind === 'generation' ? <ProviderMark provider={row.provider} size={26} />
-                    : <span className={css.initial} aria-hidden="true">{provider.name.slice(0, 1)}</span>}
+                    : <MarkTile logo={llmRouteLogo(provider.id)} name={provider.name} size={26} />}
                   <span className={css.modelText}>
                     <span className={css.modelName}>{model.name}</span>
                     <span className={css.modelId}>{model.unavailable === undefined ? model.id : unavailable[model.unavailable]}</span>

@@ -2,7 +2,7 @@
 import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import type { SubscriptionHost } from './host.ts'
 import { createKeyCard, type KeySpec } from './KeyPanel.tsx'
-import { ClaudeLogo } from './logos.tsx'
+import { ClaudeLogo } from '@dv/ui-kit/brand-marks.tsx'
 
 /** The pi-ai route a Claude subscription token authenticates. */
 export const CLAUDE_ROUTE = 'anthropic'

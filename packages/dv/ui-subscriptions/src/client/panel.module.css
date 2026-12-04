@@ -1,7 +1,7 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 16px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 12px;
@@ -12,11 +12,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-2);
+  min-width: 0;
   color: var(--dsw-alias-label-secondary);
 }
+
+.status[data-tone='positive'] { color: var(--dsw-alias-label-primary); }
 
 .dot {
   flex: none;
@@ -36,6 +36,26 @@
   font-weight: 500;
 }
 
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.link {
+  align-self: flex-start;
+  color: var(--dsw-alias-label-secondary);
+  text-underline-offset: 3px;
+}
+
+.link:hover { color: var(--dsw-alias-label-primary); }
+
+.link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+
 .hint {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
@@ -47,12 +67,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 6px 6px 6px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: 8px;
   background: var(--dsw-alias-bg-layer-2);
 }
 
 .command code {
+  min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--dsw-font-mono, ui-monospace, monospace);
 }
@@ -61,6 +83,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding-block-start: 4px;
 }
 
 .error {
@@ -86,4 +109,11 @@
   background: var(--dsw-alias-bg-layer-2);
   font-family: var(--dsw-font-mono, ui-monospace, monospace);
   letter-spacing: 0.08em;
+}
+
+.statusText {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

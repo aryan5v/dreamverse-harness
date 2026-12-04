@@ -198,13 +198,15 @@
 
 .glyph {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 18px;
   height: 18px;
   border-radius: 5px;
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
 }
 

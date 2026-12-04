@@ -5,6 +5,7 @@ import type { SubscriptionCard, SubscriptionStatus } from '@dv/ui-kit/cloud-subs
 import { useText } from '@dv/ui-kit/locale.ts'
 import type { Registry } from '@dv/ui-kit/registries.ts'
 import css from './CloudModelsSettings.module.css'
+import { MarkTile, TileText } from './mark-tile.tsx'
 
 /** One registered card with the status last read for it; `undefined` while the first read runs. */
 export interface SubscriptionEntry {
@@ -61,8 +62,7 @@ export function claimsRoute(entries: readonly SubscriptionEntry[], provider: str
 
 /** A card's logo on the neutral tile the provider rows use. */
 function Mark({ card, size = 32 }: { card: SubscriptionCard; size?: number }) {
-  const Logo = card.logo
-  return <span className={css.mark} style={{ width: size, height: size }}><Logo size={Math.round(size * 0.55)} /></span>
+  return <MarkTile logo={card.logo} name={card.name} size={size} />
 }
 
 /** A status a row shows: a subscription that is not connected has no row. */
@@ -100,10 +100,10 @@ function SubscriptionRow({ card, status, onManage, onChanged }: {
     <div className={css.row} data-kind="subscription">
       <Mark card={card} />
       <span className={css.rowText}>
-        <strong>{card.name}</strong>
+        <strong title={card.name}>{card.name}</strong>
         <span className={css.statusLine}>
           <span className={css.dot} data-tone={line.tone} />{line.label}
-          {line.detail === '' ? null : <span className={css.statusDetail}>· {line.detail}</span>}
+          {line.detail === '' ? null : <span className={css.statusDetail} title={line.detail}>· {line.detail}</span>}
         </span>
       </span>
       <span className={css.rowMeta}>
@@ -156,8 +156,7 @@ export function SubscriptionTiles({ entries, onPick }: { entries: readonly Subsc
       {entries.map(({ card, status }) => <button key={card.id} type="button" className={css.addTile}
         onClick={() => { onPick(card.id) }}>
         <Mark card={card} />
-        <span className={css.tileText}><strong>{card.name}</strong><span>{card.description(text)}</span></span>
-        {status?.state === 'connected' ? <span className={css.tileNote}>{text('已连接', 'Connected')}</span> : null}
+        <TileText name={card.name} detail={card.description(text)} connected={status?.state === 'connected'} />
       </button>)}
     </div>
     <h4 className={css.groupLabel}>{text('API 提供商', 'API providers')}</h4>

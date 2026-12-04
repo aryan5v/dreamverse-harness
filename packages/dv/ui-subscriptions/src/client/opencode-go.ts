@@ -2,7 +2,7 @@
 import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import type { SubscriptionHost } from './host.ts'
 import { createKeyCard, type KeySpec } from './KeyPanel.tsx'
-import { OpenCodeLogo } from './logos.tsx'
+import { OpenCodeLogo } from '@dv/ui-kit/brand-marks.tsx'
 
 /** The pi-ai route OpenCode Go serves. */
 export const OPENCODE_ROUTE = 'opencode-go'

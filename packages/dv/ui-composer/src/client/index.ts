@@ -27,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { createElement, useEffect, type ComponentType } from 'react'
+import { llmRouteLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { DV_COMPOSE_EVENT, type DvComposeDetail } from '@dv/ui-kit/compose.ts'
 import { getCurrentProject } from '@dv/ui-kit/current-project.ts'
 import { pickText } from '@dv/ui-kit/locale.ts'
@@ -97,7 +98,7 @@ export function apply(ctx: ClientContext): void {
           load: () => { if (available) directory.load().catch((_failed: unknown) => undefined) },
           select: selection => available ? directory.select(selection) : Promise.resolve(undefined),
           routable: async () => await readRoutableProviders(scope),
-          logoOf: provider => scope.get('dvCloudModels')?.getSnapshot().find(entry => entry.id === provider)?.logo,
+          logoOf: provider => scope.get('dvCloudModels')?.getSnapshot().find(entry => entry.id === provider)?.logo ?? llmRouteLogo(provider),
           runWith: {
             conversation: {
               getSnapshot: () => operatorOfPreset(scope.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset),

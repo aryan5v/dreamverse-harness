@@ -1,10 +1,10 @@
-/** The provider mark shared by the composer's pickers. */
+/** The provider and operator mark shared by the composer's pickers. */
 import type { ComponentType } from 'react'
 import css from './picker.module.css'
 
 /**
- * Draw a provider mark: the provider's logo, or the first letter of its name when the plugin draws none.
- * @param props - the logo component, when there is one, and the provider's display name.
+ * Draw a provider or operator mark: its logo, or the first letter of its name when it has none.
+ * @param props - the logo component, when there is one, and the display name.
  * @returns the mark.
  */
 export function ProviderGlyph({ logo: Logo, name }: { logo?: ComponentType<{ size: number }> | undefined; name: string }) {

@@ -5,6 +5,7 @@ import type { SubscriptionCard, SubscriptionPanelProps, SubscriptionStatus } fro
 import { pickText, useText, type PickText } from '@dv/ui-kit/locale.ts'
 import type { SubscriptionHost } from './host.ts'
 import css from './panel.module.css'
+import { StatusLine } from './status-line.tsx'
 
 /** What one key-based card says and checks. */
 export interface KeySpec {
@@ -167,12 +168,7 @@ function KeyPanel({ host, spec, card, onChanged, onClose }: SubscriptionPanelPro
     }
   }
   return <form className={css['panel']} onSubmit={(event) => { event.preventDefault(); void run(() => connect(false)) }}>
-    <div className={css['status']}>
-      <span className={css['dot']} data-tone={status?.state === 'connected' ? 'positive' : status?.state === 'attention' ? 'warning' : 'muted'} />
-      <span>{status === undefined ? text('检查中…', 'Checking…')
-        : status.state === 'connected' ? [text('已连接', 'Connected'), status.account].filter(Boolean).join(' · ')
-          : status.state === 'attention' ? status.message : text('未连接', 'Not connected')}</span>
-    </div>
+    <StatusLine status={status} />
     <p className={css['hint']}>{instructions.lead}</p>
     {command === undefined ? null : <div className={css['command']}>
       <code>{command}</code>
@@ -181,15 +177,17 @@ function KeyPanel({ host, spec, card, onChanged, onClose }: SubscriptionPanelPro
       </Button>
     </div>}
     {instructions.link === undefined ? null
-      : <a className={css['hint']} href={instructions.link.href} target="_blank" rel="noreferrer">{instructions.link.label}</a>}
-    <label className={css['field']} htmlFor={tokenId}>{spec.tokenLabel(text)}</label>
-    <Input id={tokenId} type="password" autoComplete="new-password" value={token} disabled={pending}
-      placeholder={connected ? text('已保存 · 粘贴新的以替换', 'Saved · paste a new one to replace it') : spec.tokenPlaceholder} onChange={(event) => { setToken(event.target.value) }} />
-    {spec.accountLabel ? <>
+      : <a className={css['link']} href={instructions.link.href} target="_blank" rel="noreferrer">{instructions.link.label}</a>}
+    <div className={css['fieldGroup']}>
+      <label className={css['field']} htmlFor={tokenId}>{spec.tokenLabel(text)}</label>
+      <Input id={tokenId} type="password" autoComplete="new-password" value={token} disabled={pending}
+        placeholder={connected ? text('已保存 · 粘贴新的以替换', 'Saved · paste a new one to replace it') : spec.tokenPlaceholder} onChange={(event) => { setToken(event.target.value) }} />
+    </div>
+    {spec.accountLabel ? <div className={css['fieldGroup']}>
       <label className={css['field']} htmlFor={labelId}>{text('账户标签（可选）', 'Account label (optional)')}</label>
       <Input id={labelId} type="text" value={label} disabled={pending} maxLength={60}
         placeholder={text('例如：工作账户', 'For example: Work account')} onChange={(event) => { setLabel(event.target.value) }} />
-    </> : null}
+    </div> : null}
     <p className={css['hint']}>{text('凭据保存在 Harness 凭据存储中，不会写入配置文件，也不会再次显示。',
       'The credential goes to the harness credential store, never to a config file, and is not shown again.')}</p>
     {replacing ? <>

@@ -148,7 +148,7 @@ it('shows a card that needs attention with a Manage action that opens its panel,
   const broken = card({ id: 'broken', name: 'Broken', routes: [], status: new Error('down') })
   const { connections } = setup([claude, broken])
   expect(await screen.findByText('Needs attention')).toBeTruthy()
-  expect(screen.getByText('· The saved token is missing.')).toBeTruthy()
+  expect(screen.getByText('· The saved token is missing.').getAttribute('title')).toBe('The saved token is missing.')
   await waitFor(() => { expect(broken.read).toHaveBeenCalled() })
   expect(screen.queryByText('Broken')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Manage Claude' }))

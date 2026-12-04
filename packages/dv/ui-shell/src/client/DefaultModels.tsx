@@ -5,11 +5,12 @@ import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { providerName as nameOfProvider, type CloudMedia, type CloudModelSettings } from '@dv/ui-kit/cloud-model-settings.ts'
 import { useText, type PickText } from '@dv/ui-kit/locale.ts'
-import { OperatorMark } from '@dv/ui-kit/operator-glyph.tsx'
+import { llmRouteLogo, operatorLogo, type BrandLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { DREAMVERSE_NAME, DREAMVERSE_OPERATOR, operatorForNewConversation, type OperatorInfo } from '@dv/ui-kit/operators.ts'
 import type { Registry } from '@dv/ui-kit/registries.ts'
 import type { WireModelEntry } from '@dv/ui-kit/types.ts'
 import css from './CloudModelsSettings.module.css'
+import { MarkTile, MenuMark } from './mark-tile.tsx'
 
 type Choice = { provider: string; model: string }
 
@@ -49,14 +50,31 @@ function operatorNote(operator: OperatorInfo, text: PickText): string {
     : text('使用自己的智能体循环和模型', 'uses its own agent loop and model')
 }
 
+/** The side of the mark tile in a picker button, in pixels. */
+const PICKER_MARK_SIZE = 20
+
+/**
+ * A menu row label with a second, quieter line; the accessible name joins the lines with ` · `.
+ * @param props - the name and the note under it.
+ * @returns the label.
+ */
+function TwoLineLabel({ name, note }: { name: string; note: string }) {
+  return <span className={css.menuOption}>
+    <span>{name}</span>{' '}<span className={css.visuallyHidden}>·</span>{' '}
+    <span className={css.menuNote} title={note}>{note}</span>
+  </span>
+}
+
 /** One labelled row with a menu of models. */
-function ModelRow({ title, help, value, items, disabled, onSelect, onOpen, warning }: {
+function ModelRow({ title, help, value, items, selectedId, disabled, onSelect, onOpen, warning }: {
   title: string
   help: string
   /** Shown instead of nothing when the saved choice is no longer offered, with the action that clears it. */
   warning?: { message: string; action: string; onAction: () => void }
   value: { label: string; icon?: ReactNode }
   items: readonly MenuEntry[]
+  /** The menu row of the saved choice, which the menu checks. */
+  selectedId: string | undefined
   disabled: boolean
   onSelect: (id: string) => void
   /** Read the catalogs again, so a provider connected on this page offers its models in this menu. */
@@ -72,11 +90,12 @@ function ModelRow({ title, help, value, items, disabled, onSelect, onOpen, warni
       </span>}
     </span>
     <Menu open={open} onClose={() => { setOpen(false) }} portal align="end" autoFocus items={items}
-      selectedId={undefined} onSelect={(id) => { setOpen(false); onSelect(id) }}
+      selectedId={selectedId} onSelect={(id) => { setOpen(false); onSelect(id) }}
       anchor={<button type="button" className={css.picker} aria-haspopup="menu" aria-expanded={open}
         aria-labelledby={labelId} aria-describedby={undefined} disabled={disabled}
         onClick={() => { if (!open) onOpen?.(); setOpen(current => !current) }}>
-        {value.icon}<span className={css.pickerLabel}>{value.label}</span><IconChevronDownOutlineRegular size={12} />
+        {value.icon}<span className={css.pickerLabel} title={value.label}>{value.label}</span>
+        <IconChevronDownOutlineRegular size={12} className={css.pickerChevron} />
       </button>} />
   </li>
 }
@@ -125,14 +144,14 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
     return () => { controller.abort() }
   }, [refresh])
 
-  const logoOf = (provider: string) => {
-    const match = providers.find(entry => entry.id === provider)
-    if (match === undefined) return <span className={css.initial} aria-hidden="true">{provider.slice(0, 1).toUpperCase()}</span>
-    const Logo = match.logo
-    return <span className={css.inlineMark} aria-hidden="true"><Logo size={12} /></span>
-  }
   const providerName = (provider: string) => catalog?.groups.find(group => group.id === provider)?.name
     ?? nameOfProvider(providers, provider)
+  const logoOf = (provider: string): BrandLogo | undefined =>
+    providers.find(entry => entry.id === provider)?.logo ?? llmRouteLogo(provider)
+  /** The provider's mark on the picker button. */
+  const pickerMark = (provider: string) => <MarkTile logo={logoOf(provider)} name={providerName(provider)} size={PICKER_MARK_SIZE} />
+  /** The provider's mark on a menu row. */
+  const menuMark = (provider: string) => <MenuMark logo={logoOf(provider)} name={providerName(provider)} />
 
   const write = async (form: ConfigForm<never>, ops: Parameters<ConfigForm<never>['mutate']>[0], revision: number | undefined) => {
     setFailure(null)
@@ -149,14 +168,14 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
     : catalog?.groups.find(group => group.id === llmValue.provider)?.models.find(model => model.id === llmValue.model)
   const llmItems: MenuEntry[] = (catalog?.groups ?? []).flatMap(group => [
     { type: 'label' as const, id: `label:${group.id}`, text: group.name },
-    ...group.models.map(model => ({ id: choiceId({ provider: group.id, model: model.id }), label: model.name, icon: logoOf(group.id) })),
+    ...group.models.map(model => ({ id: choiceId({ provider: group.id, model: model.id }), label: model.name, icon: menuMark(group.id) })),
   ])
 
   const defaults = media.value?.defaults ?? {}
   const operatorId = operatorForNewConversation(media.value?.operator, operators) ?? DREAMVERSE_OPERATOR
   const operatorName = operators.find(operator => operator.id === operatorId)?.displayName ?? DREAMVERSE_NAME
-  const operatorMark = (id: string, name: string) =>
-    <span className={css.inlineMark} aria-hidden="true"><OperatorMark id={id} name={name} size={12} /></span>
+  const operatorMark = (id: string, name: string) => <MarkTile logo={operatorLogo(id)} name={name} size={PICKER_MARK_SIZE} />
+  const operatorMenuMark = (id: string, name: string) => <MenuMark logo={operatorLogo(id)} name={name} />
   const rows: { media: CloudMedia; title: string; help: string }[] = [
     { media: 'video', title: text('视频模型', 'Video model'), help: text('新对话生成视频时使用。', 'New conversations generate video with this model.') },
     { media: 'image', title: text('图片模型', 'Image model'), help: text('新对话生成图片时使用。', 'New conversations generate images with this model.') },
@@ -178,10 +197,13 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
           'New conversations run on this. DreamVerse uses the director LLM below; an outside harness picks its own model.')}
         value={{ label: operatorName, icon: operatorMark(operatorId, operatorName) }}
         items={[
-          { id: DREAMVERSE_OPERATOR, label: `${DREAMVERSE_NAME} · ${text('使用下方所选的 LLM', 'uses the LLM chosen below')}`, icon: operatorMark(DREAMVERSE_OPERATOR, DREAMVERSE_NAME) },
-          ...operators.map(operator => ({ id: operator.id, label: `${operator.displayName} · ${operatorNote(operator, text)}`,
-            icon: operatorMark(operator.id, operator.displayName) })),
+          { id: DREAMVERSE_OPERATOR, label: <TwoLineLabel name={DREAMVERSE_NAME} note={text('使用下方所选的 LLM', 'uses the LLM chosen below')} />,
+            icon: operatorMenuMark(DREAMVERSE_OPERATOR, DREAMVERSE_NAME) },
+          ...operators.map(operator => ({ id: operator.id,
+            label: <TwoLineLabel name={operator.displayName} note={operatorNote(operator, text)} />,
+            icon: operatorMenuMark(operator.id, operator.displayName) })),
         ]}
+        selectedId={operatorId}
         disabled={media.status !== 'ready' || !media.writable}
         onOpen={refresh}
         onSelect={(id) => {
@@ -190,8 +212,8 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
       <ModelRow title={text('导演 LLM', 'Director LLM')}
         help={text('规划镜头并调用生成模型的语言模型。', 'The language model that plans shots and runs the generation models.')}
         value={llmValue === null ? { label: text('未设置', 'Not set') }
-          : { label: llmModel?.name ?? llmValue.model, icon: logoOf(llmValue.provider) }}
-        items={llmItems} disabled={llm.status !== 'ready' || !llm.writable || llmItems.length === 0}
+          : { label: llmModel?.name ?? llmValue.model, icon: pickerMark(llmValue.provider) }}
+        items={llmItems} selectedId={llmValue === null ? undefined : choiceId(llmValue)} disabled={llm.status !== 'ready' || !llm.writable || llmItems.length === 0}
         onOpen={refresh}
         onSelect={(id) => {
           const [provider, model] = JSON.parse(id) as [string, string]
@@ -216,13 +238,14 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
             action: text('改回自动', 'Use Auto'), onAction: clear } } : {}}
           value={current === undefined ? { label: text('自动 · 由导演选择', 'Auto · the director chooses') }
             : { label: stale ? text(`${current.model} · 不可用`, `${current.model} · Unavailable`)
-              : `${entry?.display_name ?? current.model} · ${providerName(current.provider)}`, icon: logoOf(current.provider) }}
+              : `${entry?.display_name ?? current.model} · ${providerName(current.provider)}`, icon: pickerMark(current.provider) }}
           items={[
             { id: '', label: text('自动 · 由导演选择', 'Auto · the director chooses') },
             ...choices.length === 0 ? [] : [{ type: 'separator' as const, id: 'sep' }],
             ...choices.map(choice => ({ id: choiceId(choice),
-              label: `${choice.display_name ?? choice.model} · ${providerName(choice.provider)}`, icon: logoOf(choice.provider) })),
+              label: `${choice.display_name ?? choice.model} · ${providerName(choice.provider)}`, icon: menuMark(choice.provider) })),
           ]}
+          selectedId={current === undefined ? '' : choiceId(current)}
           disabled={media.status !== 'ready' || !media.writable}
           onOpen={refresh}
           onSelect={(id) => {

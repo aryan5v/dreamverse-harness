@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { CLAUDE_COMMAND, CLAUDE_REF, claudeCard } from '../src/client/claude.ts'
 import { OPENCODE_REF, openCodeGoCard } from '../src/client/opencode-go.ts'
-import { ChatGptLogo, ClaudeLogo, OpenCodeLogo } from '../src/client/logos.tsx'
+import { ClaudeLogo, OpenCodeLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { fakeHost } from './support.client.ts'
 
 const TOKEN = 'sk-ant-oat01-secret-value'
@@ -22,11 +22,11 @@ function mountPanel(card: SubscriptionCard) {
   return { onChanged, onClose }
 }
 
-it('describes the Claude card and draws its marks', () => {
+it('describes the Claude card and draws the Claude mark', () => {
   const card = claudeCard(fakeHost().host)
-  expect(card).toMatchObject({ id: 'claude', name: 'Claude', routes: ['anthropic'], provides: ['llm'] })
+  expect(card).toMatchObject({ id: 'claude', name: 'Claude', routes: ['anthropic'], provides: ['llm'], logo: ClaudeLogo })
   expect(card.description((_zh, en) => en)).toBe('Run DreamVerse on your Claude subscription.')
-  for (const Logo of [ClaudeLogo, ChatGptLogo, OpenCodeLogo]) expect(Logo({ size: 12 }).type).toBe('svg')
+  expect(openCodeGoCard(fakeHost().host, vi.fn()).logo).toBe(OpenCodeLogo)
 })
 
 it('reads status from the route and the credential', async () => {
@@ -75,7 +75,7 @@ it('writes the route first and the credential second, keeps the label as the dis
   expect(onChanged).toHaveBeenCalledOnce()
   expect(screen.getByLabelText<HTMLInputElement>('Claude token').value).toBe('')
   expect(document.body.innerHTML).not.toContain(TOKEN)
-  expect(await screen.findByText('Connected · Work')).toBeTruthy()
+  expect((await screen.findByText('Connected · Work')).getAttribute('title')).toBe('Connected · Work')
 })
 
 it('leaves out the display name when no label is given', async () => {

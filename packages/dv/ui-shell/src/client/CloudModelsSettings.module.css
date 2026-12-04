@@ -116,20 +116,33 @@
   text-overflow: ellipsis;
 }
 
-.inlineMark, .initial {
-  display: inline-grid;
-  place-items: center;
+.pickerChevron {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-interactive-bg-hover));
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.initial {
-  font-size: 10px;
-  font-weight: 600;
+/* Menu rows of the default model pickers */
+
+.menuOption {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menuOption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuNote {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.menuLetter {
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1;
 }
 
@@ -189,6 +202,7 @@
   grid-template-columns: auto minmax(0, 1fr) 156px 64px 88px 14px;
   align-items: center;
   gap: 14px;
+  box-sizing: border-box;
   width: 100%;
   min-height: 64px;
   padding: 12px 16px;
@@ -212,7 +226,10 @@
 }
 
 .rowText strong {
+  overflow: hidden;
   font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .rowMeta {
@@ -245,10 +262,23 @@
   display: inline-grid;
   place-items: center;
   flex: none;
+  box-sizing: border-box;
   border-radius: 8px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
+}
+
+.mark[data-compact] {
+  border-radius: 5px;
+  border: 0;
+  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-interactive-bg-hover));
+}
+
+.markLetter {
+  font-weight: 500;
+  line-height: 1;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .statusLine {
@@ -333,7 +363,30 @@
 
 .tileText strong { font-weight: 500; }
 .tileText span, .tileNote { color: var(--dsw-alias-label-tertiary); }
-.addTile .initial { flex: none; }
+
+.tileTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tileTitle strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tileNote {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
 
 /* Connection sheet */
 
@@ -771,12 +824,14 @@
 @container (max-width: 640px) {
   .row { grid-template-columns: auto minmax(0, 1fr) 80px 14px; }
   .row > .rowMeta:not([data-align='end']) { display: none; }
+  .row > .rowActions { grid-column: 3 / -1; }
   .table thead th:nth-child(3), .table td:nth-child(3) { display: none; }
 }
 
 @media (max-width: 720px) {
   .row { grid-template-columns: auto minmax(0, 1fr) 80px 14px; }
   .row > .rowMeta:not([data-align='end']) { display: none; }
+  .row > .rowActions { grid-column: 3 / -1; }
   .table thead th:nth-child(3), .table td:nth-child(3) { display: none; }
   .settingRow { flex-wrap: wrap; }
   .picker { width: 100%; }

@@ -4,9 +4,10 @@ import { Button, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SubscriptionCard, SubscriptionPanelProps, SubscriptionStatus } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { pickText, useText } from '@dv/ui-kit/locale.ts'
 import type { SubscriptionHost } from './host.ts'
-import { ChatGptLogo } from './logos.tsx'
+import { OpenAiLogo } from '@dv/ui-kit/brand-marks.tsx'
 import css from './panel.module.css'
 import type { ChatGptSignIn, SignInPrompt } from './sign-in.ts'
+import { StatusLine } from './status-line.tsx'
 
 /** The pi-ai route the ChatGPT subscription serves. */
 export const CHATGPT_ROUTE = 'openai-codex'
@@ -22,7 +23,7 @@ export function chatGptCard(host: SubscriptionHost, signIn: ChatGptSignIn, avail
   const card: SubscriptionCard = {
     id: 'chatgpt',
     name: 'ChatGPT',
-    logo: ChatGptLogo,
+    logo: OpenAiLogo,
     description: text => text('使用 ChatGPT 账户登录，在 DreamVerse 中使用 GPT 模型。', 'Sign in with ChatGPT to run DreamVerse on GPT models.'),
     provides: ['llm'],
     routes: [CHATGPT_ROUTE],
@@ -121,16 +122,12 @@ function ChatGptPanel({ host, signIn, available, card, onChanged, onClose }: Sub
     } finally { setPending(false) }
   }
   return <div className={css['panel']}>
-    <div className={css['status']}>
-      <span className={css['dot']} data-tone={status?.state === 'connected' ? 'positive' : status?.state === 'attention' ? 'warning' : 'muted'} />
-      <span>{status === undefined ? text('检查中…', 'Checking…') : status.state === 'connected' ? text('已连接', 'Connected')
-        : status.state === 'attention' ? status.message : text('未连接', 'Not connected')}</span>
-    </div>
+    <StatusLine status={status} />
     {attempt?.status === 'running' ? <>
       {attempt.notices.length === 0 && attempt.prompt === undefined ? <p className={css['hint']}>{text('正在开始登录…', 'Starting sign-in…')}</p> : null}
       {attempt.notices.map((notice, index) => <div key={index} className={css['notice']}>
         <p className={css['hint']}>{notice.message}</p>
-        {notice.url === undefined ? null : <a href={notice.url} target="_blank" rel="noopener noreferrer">{notice.url}</a>}
+        {notice.url === undefined ? null : <a className={css['link']} href={notice.url} target="_blank" rel="noopener noreferrer">{notice.url}</a>}
         {notice.code === undefined ? null : <code className={css['code']}>{notice.code}</code>}
       </div>)}
       {attempt.prompt === undefined ? null : <PromptForm key={attempt.prompt.id} prompt={attempt.prompt} signIn={signIn} />}
