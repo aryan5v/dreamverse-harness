@@ -1,0 +1,44 @@
+[
+  {
+    "name": "find_tools",
+    "description": "Search and describe the tools this server provides but does not list. Pass `query` to match words against tool names and descriptions, or `names` to read full descriptions and input schemas. Run a found tool with call_tool. Unlisted tools:\ndv_proj_*: rename, history_list, undo, redo, stale_accept\ndv_hardware_*: list\ndv_skill_*: read_reference\ndv_canvas_*: node_position, node_remove, node_rename\ndv_asset_*: cut_segment, place\ndv_character_*: create, update\ndv_location_*: create, update\ndv_style_*: create, update\ndv_textnode_*: write, edit, read\ndv_models_*: load, unload, status\ndv_ops_*: status, recent_errors, switch_model, config_get, config_set\ndv_audioedit_*: split, speed\ndv_timeline_*: create, update, rename, delete, clip_add, clip_move, clip_remove, clip_split, clip_trim, clip_replace, sound_add, sound_remove, sound_split, sound_move, sound_trim, sound_track_remove, sound_track_rename, mute, volume, track_add, video_track_remove, video_track_move, place",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Words to match against tool names and descriptions."
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Exact tool names to describe in full."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "call_tool",
+    "description": "Run one tool this server provides but does not list. Read its input schema with find_tools first, then pass the tool name and its arguments.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Exact tool name."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "Arguments that match the tool input schema."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

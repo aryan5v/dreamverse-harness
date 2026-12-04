@@ -42,7 +42,7 @@ async function mount(options: { persistent?: string } = {}): Promise<Harness> {
   await ctx.plugin(ExternalHarnessService)
   const provider = new ManualProvider(OPERATOR)
   ctx.externalHarness.registerProvider(provider)
-  await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised' })
+  await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: [] })
   return { ctx, provider }
 }
 
@@ -272,7 +272,7 @@ describe('operator maintenance and MCP caching', () => {
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(ExternalHarnessService)
     ctx.externalHarness.registerProvider(new ManualProvider(OPERATOR))
-    await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised' })
+    await ctx.plugin(OperatorPlugin, { permissionMode: 'supervised', toolExposure: 'deferred', directTools: [] })
     await createAgent(ctx)
     await ctx.fiber.dispose()
   })

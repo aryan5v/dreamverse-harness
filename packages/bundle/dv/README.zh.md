@@ -35,6 +35,8 @@ patch 读取的环境变量：`DV_PROJECTS_FOLDER`（存放新对话和新项目
 
 聊天输入框显示 [`ui-model-selection`](../../client/ui-model-selection/README.zh.md) 提供的操作智能体模型和推理强度选择器。`agent-default-model` 设置初始路由；会话中的选择从下一次请求生效，不改变正在执行的请求。该控件选择操作智能体使用的大语言模型。生成模型仍通过 DreamVerse 模型目录单独选择。
 
+由外部 harness（Claude Code、OpenCode、Codex）运行的会话通过 `mcp-host` 访问 `dv_*` 工具和 `skill`。`operator-external` 行带完整定义列出 16 个核心工具，其余工具延后到 `find_tools` 与 `call_tool` 之后，使 harness 每次请求发送的工具定义从约 18,600 token 降到约 4,800 token（[MCP 授权](../../external/operator-external/README.zh.md#mcp-grant)）。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

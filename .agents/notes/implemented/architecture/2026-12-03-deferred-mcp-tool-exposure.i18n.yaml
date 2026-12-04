@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-03-deferred-mcp-tool-exposure.md
+2026-12-03-deferred-mcp-tool-exposure.md: c09de1da7041e6a0ab599f885839e40601cf2926
+2026-12-03-deferred-mcp-tool-exposure.zh.md: 879795c5206c0bddaa15e638ba7bb21de9c21f0b
