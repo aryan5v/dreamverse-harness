@@ -55,7 +55,7 @@ async function startHost(options: HostOptions = {}): Promise<McpHost> {
     execute,
   } as never)
   ctx.provide('agents', { get: () => options.agent } as never)
-  await ctx.plugin(McpHost, { port: 0, idleTimeoutMs: options.idleTimeoutMs ?? 60_000 })
+  await ctx.plugin(McpHost, { port: 0, idleTimeoutMs: options.idleTimeoutMs ?? 60_000, findToolsLimit: 20 })
   onTestFinished(async () => { await ctx.fiber.dispose() })
   return ctx.mcpHost
 }
@@ -190,7 +190,7 @@ describe('mcp host plugin', () => {
     ctx.provide('tools', {} as never)
     ctx.provide('agents', {} as never)
     onTestFinished(async () => { await ctx.fiber.dispose() })
-    await expect(ctx.plugin(McpHost, { port: first.port, idleTimeoutMs: 60_000 })).rejects.toThrow()
+    await expect(ctx.plugin(McpHost, { port: first.port, idleTimeoutMs: 60_000, findToolsLimit: 20 })).rejects.toThrow()
   })
 
   it('defaults the grant name and exposes every tool when the allowlist admits them', async () => {
@@ -223,5 +223,16 @@ describe('mcp host plugin', () => {
     await abortMidBody(host)
     const client = await connectClient(openGrant(host))
     expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['dv_models_list'])
+  })
+})
+
+describe('mcp host plugin with deferred tools', () => {
+  it('captures the direct predicate on the grant and serves the gateway through a real HTTP client', async () => {
+    const host = await startHost({ agent: AGENT })
+    const grant = host.open({ sessionId: SESSION, allow: () => true, direct: name => name === 'dv_models_list' })
+    const client = await connectClient(grant)
+    expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['dv_models_list', 'find_tools', 'call_tool'])
+    const result = await client.callTool({ name: 'call_tool', arguments: { name: 'dv_models_list', arguments: {} } })
+    expect(result).toMatchObject({ content: [{ type: 'text', text: 'ok' }] })
   })
 })

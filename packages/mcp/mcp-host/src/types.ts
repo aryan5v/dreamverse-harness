@@ -35,6 +35,17 @@ export interface McpHostOpenOptions {
   allow: (toolName: string) => boolean
   /** MCP server name the external harness displays; defaults to `dsh`. */
   name?: string
+  /**
+   * Selects which allowed tools `tools/list` advertises with full definitions.
+   * When present, an allowed tool the predicate rejects is deferred: it is
+   * absent from `tools/list`, named in the `find_tools` catalog, described by
+   * `find_tools`, and run through `call_tool`. Deferral changes listing only;
+   * `allow` alone decides what a grant may call. When absent, every allowed
+   * tool is listed and the grant has no gateway tools.
+   * @param toolName - registered tool name that `allow` accepted.
+   * @returns whether `tools/list` advertises the tool directly.
+   */
+  direct?: (toolName: string) => boolean
 }
 
 /**
@@ -48,6 +59,8 @@ export interface McpHostAccess {
   allow: (toolName: string) => boolean
   /** MCP server name advertised for this grant. */
   name: string
+  /** Direct-listing predicate captured from the grant at open time; absent when nothing is deferred. */
+  direct?: (toolName: string) => boolean
 }
 
 /** Mutable host-side grant record; only its SHA-256 token hash is retained. */

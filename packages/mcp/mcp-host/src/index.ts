@@ -28,6 +28,7 @@ import { hashToken, mintToken, parseBearerAuthorization } from './token.ts'
 import type { McpHostAccess, McpHostGrant, McpHostOpenOptions, StoredGrant } from './types.ts'
 
 export type { McpHostGrant, McpHostOpenOptions } from './types.ts'
+export { CALL_TOOL_NAME, FIND_TOOLS_NAME } from './gateway.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -45,6 +46,10 @@ const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000
 const MIN_IDLE_TIMEOUT_MS = 1_000
 const MAX_IDLE_TIMEOUT_MS = 24 * 60 * 60 * 1000
 
+/** Default and maximum number of search matches one `find_tools` call returns. */
+const DEFAULT_FIND_TOOLS_LIMIT = 20
+const MAX_FIND_TOOLS_LIMIT = 200
+
 /** Config for the host-side MCP endpoint. */
 export interface Config {
   /** Loopback TCP port; 0 requests an OS-assigned ephemeral port. @default 0 */
@@ -54,6 +59,12 @@ export interface Config {
    * request. @default 1800000 (30 minutes)
    */
   idleTimeoutMs: number
+  /**
+   * Maximum number of search matches one `find_tools` call returns for a grant
+   * with deferred tools; the result reports how many further matches it
+   * omitted. @default 20
+   */
+  findToolsLimit: number
 }
 
 /**
@@ -67,6 +78,7 @@ export class McpHost extends Service {
   static Config: z<Config> = z.object({
     port: z.natural().max(65535).default(0),
     idleTimeoutMs: z.natural().min(MIN_IDLE_TIMEOUT_MS).max(MAX_IDLE_TIMEOUT_MS).default(DEFAULT_IDLE_TIMEOUT_MS),
+    findToolsLimit: z.natural().min(1).max(MAX_FIND_TOOLS_LIMIT).default(DEFAULT_FIND_TOOLS_LIMIT),
   })
 
   /** Live grants keyed by the hex SHA-256 digest of their bearer token. */
@@ -98,7 +110,7 @@ export class McpHost extends Service {
   /**
    * Mint a grant that exposes one session's allowed tools to an external
    * harness. The raw token appears only in the returned headers.
-   * @param options - session id, tool allowlist, and optional MCP server name.
+   * @param options - session id, tool allowlist, optional MCP server name, and optional direct-listing predicate.
    * @returns the endpoint URL, bearer header, and revoker.
    */
   open(options: McpHostOpenOptions): McpHostGrant {
@@ -110,6 +122,7 @@ export class McpHost extends Service {
       sessionId: options.sessionId,
       allow: options.allow,
       name,
+      ...options.direct === undefined ? {} : { direct: options.direct },
       lastUsedAt: Date.now(),
     })
     this.ctx.logger.debug(`mcp-host: opened grant "${name}" for session ${String(options.sessionId)}`)
@@ -126,7 +139,7 @@ export class McpHost extends Service {
   /** Bind the loopback listener and own its teardown for this plugin's lifetime. */
   async [Service.init](): Promise<void> {
     this.mcpHandler = createMcpHandler(
-      requestCtx => createAccessServer(this.ctx, this.accessFor(requestCtx)),
+      requestCtx => createAccessServer(this.ctx, this.accessFor(requestCtx), this.config.findToolsLimit),
       { onerror: (error) => { this.ctx.logger.warn(`mcp-host: request failed: ${error.message}`) } },
     )
     this.nodeHandler = toNodeHandler({
@@ -180,7 +193,12 @@ export class McpHost extends Service {
       return undefined
     }
     grant.lastUsedAt = now
-    return { sessionId: grant.sessionId, allow: grant.allow, name: grant.name }
+    return {
+      sessionId: grant.sessionId,
+      allow: grant.allow,
+      name: grant.name,
+      ...grant.direct === undefined ? {} : { direct: grant.direct },
+    }
   }
 
   /** The Streamable HTTP endpoint every grant on this plugin shares. */
