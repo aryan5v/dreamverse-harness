@@ -82,11 +82,18 @@ const OPERATOR_LOGOS: ReadonlyMap<string, BrandLogo> = new Map([
 ])
 
 /**
- * The mark of an LLM route.
+ * The mark of an LLM route. A deployment route named after a branded route plus a `-` suffix, such as
+ * `opencode-go-chat` beside `opencode-go`, shows that brand's mark; the longest matching route id wins.
  * @param route - the `llm-pi-ai` route id, such as `anthropic` or `openai-codex`.
  * @returns the brand mark, or undefined for a route of another brand.
  */
-export const llmRouteLogo = (route: string): BrandLogo | undefined => ROUTE_LOGOS.get(route)
+export function llmRouteLogo(route: string): BrandLogo | undefined {
+  let match: string | undefined
+  for (const id of ROUTE_LOGOS.keys()) {
+    if ((route === id || route.startsWith(`${id}-`)) && (match === undefined || id.length > match.length)) match = id
+  }
+  return match === undefined ? undefined : ROUTE_LOGOS.get(match)
+}
 
 /**
  * The mark of a conversation operator.

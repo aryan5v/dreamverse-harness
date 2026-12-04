@@ -30,6 +30,10 @@ it('maps the LLM routes of each brand to its mark', () => {
   expect(llmRouteLogo('opencode')).toBe(OpenCodeLogo)
   expect(llmRouteLogo('opencode-go')).toBe(OpenCodeLogo)
   expect(llmRouteLogo('deepseek')).toBeUndefined()
+  expect(llmRouteLogo('opencode-go-chat')).toBe(OpenCodeLogo)
+  expect(llmRouteLogo('anthropic-team')).toBe(AnthropicLogo)
+  expect(llmRouteLogo('openai-codex-work')).toBe(OpenAiLogo)
+  expect(llmRouteLogo('opencodex')).toBeUndefined()
 })
 
 it('maps the operators of each brand to its mark, and leaves DreamVerse without one', () => {
