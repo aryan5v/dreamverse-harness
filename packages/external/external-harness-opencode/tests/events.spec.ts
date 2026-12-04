@@ -27,7 +27,7 @@ function textPart(options: {
 }
 
 /** Build one tool part event. */
-function toolPart(status: string, state: Record<string, unknown> = {}): unknown {
+function toolPart(status: string, state: Record<string, unknown> = {}, tool = 'bash'): unknown {
   return {
     type: 'message.part.updated',
     properties: {
@@ -37,7 +37,7 @@ function toolPart(status: string, state: Record<string, unknown> = {}): unknown 
         messageID: 'msg_1',
         type: 'tool',
         callID: 'call_1',
-        tool: 'bash',
+        tool,
         state: { status, ...state },
       },
     },
@@ -193,5 +193,16 @@ describe('usage and terminal mapping', () => {
       .toEqual([{ type: 'error', message: 'OpenCodeError: anonymous' }])
     expect(mapper.map({ type: 'session.error', properties: {} }))
       .toEqual([{ type: 'error', message: 'OpenCodeError' }])
+  })
+})
+
+describe('OpencodeEventMapper MCP grant tools', () => {
+  it('carries the bare tool name of a call under the sanitized grant server prefix', () => {
+    const mapper = new OpencodeEventMapper('dream.verse')
+    expect(mapper.map(toolPart('running', { input: { name: 'dv_proj_state' } }, 'dream_verse_call_tool'))).toEqual([{
+      type: 'tool-call', callId: 'call_1', name: 'dream_verse_call_tool', input: { name: 'dv_proj_state' }, mcpTool: 'call_tool',
+    }])
+    expect(new OpencodeEventMapper('dream.verse').map(toolPart('running', {}, 'bash')))
+      .toEqual([{ type: 'tool-call', callId: 'call_1', name: 'bash', input: {} }])
   })
 })

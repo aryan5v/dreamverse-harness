@@ -95,6 +95,8 @@ export interface CodexWireOptions {
   readonly approve: ExternalHarnessSpec['approve']
   /** Host diagnostic sink for best-effort interrupt failures. */
   readonly onError?: (error: unknown) => void
+  /** Server name of the run's MCP grant; an `mcpToolCall` on this server carries its bare tool name as `mcpTool`. */
+  readonly mcpServer?: string
 }
 
 function asObject(value: unknown): JsonObject | undefined {
@@ -182,6 +184,12 @@ function mcpToolName(item: JsonObject): string {
   const server = typeof item['server'] === 'string' ? item['server'] : 'mcp'
   const tool = typeof item['tool'] === 'string' ? item['tool'] : 'tool'
   return `mcp__${server}__${tool}`
+}
+
+/** The `mcpTool` field of an `mcpToolCall` on the run's MCP grant server. */
+function grantTool(item: JsonObject, mcpServer: string | undefined): { mcpTool?: string } {
+  const tool = item['tool']
+  return mcpServer !== undefined && item['server'] === mcpServer && typeof tool === 'string' ? { mcpTool: tool } : {}
 }
 
 /**
@@ -402,7 +410,7 @@ export class CodexAppServerWire {
     if (item === undefined) return
     const id = optionalString(item['id'])
     if (id === undefined) return
-    const events = itemEvents(item, id, phase)
+    const events = itemEvents(item, id, phase, this.options.mcpServer)
     for (const event of events) this.channel.push(event)
   }
 
@@ -494,7 +502,12 @@ export class CodexAppServerWire {
 }
 
 /** Fold one item lifecycle notification into zero or more normalized events. */
-function itemEvents(item: JsonObject, id: string, phase: 'started' | 'completed'): ExternalHarnessEvent[] {
+function itemEvents(
+  item: JsonObject,
+  id: string,
+  phase: 'started' | 'completed',
+  mcpServer: string | undefined,
+): ExternalHarnessEvent[] {
   switch (item['type']) {
     case 'commandExecution':
       return phase === 'started'
@@ -511,7 +524,7 @@ function itemEvents(item: JsonObject, id: string, phase: 'started' | 'completed'
         : [{ type: 'tool-result', callId: id, output: changeSummary(item['changes']), isError: item['status'] !== 'completed' }]
     case 'mcpToolCall':
       return phase === 'started'
-        ? [{ type: 'tool-call', callId: id, name: mcpToolName(item), input: item['arguments'] }]
+        ? [{ type: 'tool-call', callId: id, name: mcpToolName(item), input: item['arguments'], ...grantTool(item, mcpServer) }]
         : [{ type: 'tool-result', callId: id, output: mcpOutput(item), isError: item['status'] === 'failed' }]
     case 'dynamicToolCall':
       return phase === 'started'

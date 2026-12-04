@@ -51,7 +51,7 @@ The operator resolves `permissionMode` once per deployment. A provider maps `sup
 <a id="event-vocabulary"></a>
 ## Event vocabulary
 
-`ExternalHarnessEvent` is a closed union of `turn-started`, `text-delta`, `reasoning-delta`, `message`, `tool-call`, `tool-result`, `turn-completed`, and `error`. A provider emits either `text-delta`/`reasoning-delta` increments or one whole `message` for the same content, never both, so the operator can settle exactly one assistant message.
+`ExternalHarnessEvent` is a closed union of `turn-started`, `text-delta`, `reasoning-delta`, `message`, `tool-call`, `tool-result`, `turn-completed`, and `error`. A provider emits either `text-delta`/`reasoning-delta` increments or one whole `message` for the same content, never both, so the operator can settle exactly one assistant message. A `tool-call` that targets the spec's MCP endpoint carries the endpoint's own tool name as `mcpTool`, without the harness's server-name prefix, so the operator can record the deployment tool.
 
 <a id="model-experience"></a>
 ## Model Experience

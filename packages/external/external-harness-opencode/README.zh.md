@@ -76,7 +76,7 @@ provider 从不连接不是自己启动的服务器，因此 MCP 注入不会泄
 |---|---|
 | 会话创建 | 带原生会话 id 的 `turn-started` |
 | `message.part.updated` / `message.part.delta` 的文本与推理 | `text-delta` / `reasoning-delta`，只发出每帧新增的增量 |
-| `message.part.updated` 工具的 pending、running、completed、error | 先 `tool-call`，再带 harness 输出与错误标记的 `tool-result` |
+| `message.part.updated` 工具的 pending、running、completed、error | 先 `tool-call`，再带 harness 输出与错误标记的 `tool-result`；名为 `<server>_<tool>`（`spec.mcp.name` 中 `[A-Za-z0-9_-]` 之外的字符替换为 `_`）的工具以 `mcpTool` 携带 `<tool>` |
 | `message.updated` 的 assistant tokens | 汇总进 `turn-completed` 的 usage |
 | `session.idle` | 带累计 usage 的 `turn-completed` |
 | `session.error` | 带 harness 错误名与详情的 `error` |

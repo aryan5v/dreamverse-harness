@@ -9,7 +9,7 @@ kind: "package-service"
 
 ## 概述
 
-在 `ctx.externalHarness` 上注册 `claude-code` provider。每次 `start(spec)` 通过官方 `@anthropic-ai/claude-agent-sdk` 驱动用户已安装的 Claude Code CLI，传入工作目录、可选原生 `resume` id、MCP server、`allowedTools` 通配、映射后的权限模式、追加 instructions、凭据环境与可选显式 CLI 路径。`includePartialMessages` 产出实时文本与推理增量；assistant 的 `tool_use`、user 的 `tool_result`、`result` usage 与 API 错误都转为归一化事件联合。原生 Claude Code 设置与登录保持权威。
+在 `ctx.externalHarness` 上注册 `claude-code` provider。每次 `start(spec)` 通过官方 `@anthropic-ai/claude-agent-sdk` 驱动用户已安装的 Claude Code CLI，传入工作目录、可选原生 `resume` id、MCP server、`allowedTools` 通配、映射后的权限模式、追加 instructions、凭据环境与可选显式 CLI 路径。`includePartialMessages` 产出实时文本与推理增量；assistant 的 `tool_use`、user 的 `tool_result`、`result` usage 与 API 错误都转为归一化事件联合；名为 `mcp__<spec.mcp.name>__<tool>` 的 `tool_use` 以 `mcpTool` 携带 `<tool>`。原生 Claude Code 设置与登录保持权威。
 
 ## 目录
 
@@ -71,6 +71,7 @@ provider 不检查 `PATH`，也不回退到其他 harness。在叠加显式凭�
 - **每轮一次 query**——每轮启动一次 SDK query，并以 `resume` 延续线程；不支持轮中 steer。
 - **不重复文本块**——由于 `includePartialMessages` 始终开启，assistant 消息的文本与思考块被丢弃，改以流式增量为准；将来的非流式模式需重新审视该映射。
 - **CLI 启动延迟**——冷主机上首次 query 可能较慢；provider 不额外设置启动超时。
+- **Claude Code 自身的工具搜索保持默认**——随附的 Claude Code 2.1.263 在 `ENABLE_TOOL_SEARCH` 为 `true` 时，或在默认的 `auto` 下 MCP 工具定义超过上下文窗口 10% 时，把这些定义延后到内置工具搜索之后，且仅对 Anthropic 第一方主机生效；服务器配置的 `alwaysLoad` 可退出。provider 两者都不设置，父进程的 `ENABLE_TOOL_SEARCH` 会透传。MCP host 自身的延后（[mcp-host](../../mcp/mcp-host/README.zh.md#deferring-tools)）对每个 harness 都有效，并使列举远低于 `auto` 阈值；`ENABLE_TOOL_SEARCH=true` 还会延后直接工具。
 
 <a id="dev-note"></a>
 ### 开发备注

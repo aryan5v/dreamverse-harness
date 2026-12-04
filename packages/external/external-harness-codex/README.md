@@ -38,6 +38,8 @@ await ctx.plugin(ExternalHarnessCodex, {
 
 Authentication reuses the user's own Codex login (`codex login`). Setting `codexHome` exports `CODEX_HOME` for the child app-server, which isolates an account without a separate credential flow.
 
+An `mcpToolCall` item on the `spec.mcp.name` server becomes a `tool-call` named `mcp__<server>__<tool>` that carries the item's `tool` as `mcpTool`; an item on another server carries no `mcpTool`.
+
 <a id="configuration"></a>
 ## Configuration
 

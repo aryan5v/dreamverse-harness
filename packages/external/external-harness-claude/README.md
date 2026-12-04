@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `claude-code` provider on `ctx.externalHarness`. Each `start(spec)` drives the user's installed Claude Code CLI through the official `@anthropic-ai/claude-agent-sdk`, passing the workspace, optional native `resume` id, MCP server, `allowedTools` wildcard, mapped permission mode, appended instructions, credential environment, and optional explicit CLI path. `includePartialMessages` yields live text and reasoning deltas; assistant `tool_use`, user `tool_result`, `result` usage, and API errors become the normalized event union. Native Claude Code settings and login stay authoritative.
+Registers the `claude-code` provider on `ctx.externalHarness`. Each `start(spec)` drives the user's installed Claude Code CLI through the official `@anthropic-ai/claude-agent-sdk`, passing the workspace, optional native `resume` id, MCP server, `allowedTools` wildcard, mapped permission mode, appended instructions, credential environment, and optional explicit CLI path. `includePartialMessages` yields live text and reasoning deltas; assistant `tool_use`, user `tool_result`, `result` usage, and API errors become the normalized event union; a `tool_use` named `mcp__<spec.mcp.name>__<tool>` carries `<tool>` as `mcpTool`. Native Claude Code settings and login stay authoritative.
 
 ## Table of Contents
 
@@ -71,6 +71,7 @@ No direct effect; the SDK's own prompt caching is unchanged.
 - **One query per turn** — each turn starts one SDK query and continues the thread with `resume`; mid-turn steering is not advertised.
 - **Text blocks are not duplicated** — because `includePartialMessages` is always on, assistant message text and thinking blocks are dropped in favor of the streamed deltas; a future non-streaming mode must revisit this mapping.
 - **CLI boot latency** — the first query can take a while on a cold host; the provider adds no separate startup timeout.
+- **Claude Code's own tool search is left at its default** — the bundled Claude Code 2.1.263 defers MCP tool definitions behind its built-in tool search when `ENABLE_TOOL_SEARCH` is `true`, or under the default `auto` when they exceed 10% of the context window, and only for first-party Anthropic hosts; a server config's `alwaysLoad` opts out. The provider sets neither, and the parent's `ENABLE_TOOL_SEARCH` passes through. The MCP host's own deferral ([mcp-host](../../mcp/mcp-host/README.md#deferring-tools)) works for every harness and keeps the listing far below the `auto` threshold; `ENABLE_TOOL_SEARCH=true` would also defer the direct tools.
 
 <a id="dev-note"></a>
 ### Dev Note
