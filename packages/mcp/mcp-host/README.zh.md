@@ -69,7 +69,7 @@ grant.revoke()
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-激活时构建一个 `createMcpHandler` Streamable HTTP 处理器和一个 `node:http` 监听器。每个 HTTP 请求先在在线授权表中认证其 `Authorization: Bearer` 头——刷新该授权的空闲期限并丢弃已超时的授权——之后才会到达 MCP 处理器。MCP 工厂通过 `WeakMap` 取得该请求捕获的访问权，因此在认证与处理器构建之间被撤销的授权会得到一个拒绝两种方法的服务器，而不会泄露其他授权的工具。
+激活时构建一个 `createMcpHandler` Streamable HTTP 处理器和一个 `node:http` 监听器。每个 HTTP 请求先在在线授权表中认证其 `Authorization: Bearer` 头——刷新该授权的空闲期限并丢弃已超时的授权——之后才会到达 MCP 处理器。MCP 工厂通过以每请求 `AuthInfo` 对象为键的 `WeakMap` 取得该请求捕获的访问权（处理器在两个协议时代都把该对象原样传给工厂，而 SDK 会为 2025 时代的流量克隆 `Request`），因此在认证与处理器构建之间被撤销的授权会得到一个拒绝两种方法的服务器，而不会泄露其他授权的工具。
 
 | 源码 | 职责 |
 |---|---|

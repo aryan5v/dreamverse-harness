@@ -127,6 +127,15 @@ describe('mcp host plugin', () => {
     expect(result).toMatchObject({ content: [{ type: 'text', text: 'ok' }] })
   })
 
+  it('serves 2025-era requests that the SDK forwards as a cloned Request', async () => {
+    const host = await startHost({ agent: AGENT })
+    const grant = openGrant(host)
+    const response = await rawToolList(grant, grant.headers.authorization)
+    expect(response.status).toBe(200)
+    const data = (await response.text()).split('\n').find(line => line.startsWith('data: '))
+    expect(JSON.parse(data?.slice('data: '.length) ?? '')).toMatchObject({ result: { tools: [{ name: 'dv_models_list' }] } })
+  })
+
   it('refuses a tool the grant allowlist excludes', async () => {
     const host = await startHost({ agent: AGENT })
     const client = await connectClient(openGrant(host))

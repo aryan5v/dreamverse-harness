@@ -69,7 +69,7 @@ grant.revoke()
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-Activation builds one `createMcpHandler` Streamable HTTP handler and one `node:http` listener. Each HTTP request first authenticates its `Authorization: Bearer` header against the live grant table — refreshing that grant's idle deadline and dropping a timed-out grant — and only then reaches the MCP handler. The MCP factory receives the request's captured access through a `WeakMap`, so a grant revoked between authentication and handler construction produces a server that refuses both methods instead of leaking another grant's tools.
+Activation builds one `createMcpHandler` Streamable HTTP handler and one `node:http` listener. Each HTTP request first authenticates its `Authorization: Bearer` header against the live grant table — refreshing that grant's idle deadline and dropping a timed-out grant — and only then reaches the MCP handler. The MCP factory receives the request's captured access through a `WeakMap` keyed by the per-request `AuthInfo` object, which the handler passes to the factory unchanged in both protocol eras (the SDK clones the `Request` for 2025-era traffic), so a grant revoked between authentication and handler construction produces a server that refuses both methods instead of leaking another grant's tools.
 
 | Source | Responsibility |
 |---|---|

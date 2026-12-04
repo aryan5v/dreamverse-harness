@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { createMcpHandler } from '@modelcontextprotocol/server'
-import type { McpHttpHandler, McpRequestContext } from '@modelcontextprotocol/server'
+import type { AuthInfo, McpHttpHandler, McpRequestContext } from '@modelcontextprotocol/server'
 import { toNodeHandler } from '@modelcontextprotocol/node'
 import type { NodeIncomingMessageLike, NodeMcpRequestHandler } from '@modelcontextprotocol/node'
 // Side-effect type imports: declare `ctx.agents` and `ctx.tools` on Context.
@@ -73,11 +73,13 @@ export class McpHost extends Service {
   private readonly grants = new Map<string, StoredGrant>()
 
   /**
-   * Access captured during authentication, keyed by the exact `Request`
-   * object the SDK passes back to the server factory. A `WeakMap` retains
-   * nothing after the request is collected.
+   * Access captured during authentication, keyed by the per-request
+   * `AuthInfo` object the SDK passes unchanged to the server factory for both
+   * protocol eras. The `Request` object cannot be the key: the SDK clones it
+   * before serving 2025-era traffic. A `WeakMap` retains nothing after the
+   * request is collected.
    */
-  private readonly accessByRequest = new WeakMap<Request, McpHostAccess>()
+  private readonly accessByAuth = new WeakMap<AuthInfo, McpHostAccess>()
 
   private httpServer!: HttpServer
   private mcpHandler!: McpHttpHandler
@@ -129,10 +131,13 @@ export class McpHost extends Service {
     )
     this.nodeHandler = toNodeHandler({
       fetch: async (request) => {
-        const access = this.authenticate(request.headers.get('authorization'))
+        const token = parseBearerAuthorization(request.headers.get('authorization'))
+        if (token === undefined) return unauthorizedResponse()
+        const access = this.authenticate(token)
         if (access === undefined) return unauthorizedResponse()
-        this.accessByRequest.set(request, access)
-        return this.mcpHandler.fetch(request)
+        const authInfo: AuthInfo = { token, clientId: access.name, scopes: [] }
+        this.accessByAuth.set(authInfo, access)
+        return this.mcpHandler.fetch(request, { authInfo })
       },
     }, { onerror: (error) => { this.ctx.logger.warn(`mcp-host: transport failed: ${error.message}`) } })
 
@@ -154,20 +159,18 @@ export class McpHost extends Service {
 
   /** Resolve the access captured for one request's factory invocation. */
   private accessFor(requestCtx: McpRequestContext): McpHostAccess | undefined {
-    const request = requestCtx.requestInfo
-    /* v8 ignore next -- the Streamable HTTP serving entry always supplies the originating Request; only a non-HTTP entry would omit it */
-    return request === undefined ? undefined : this.accessByRequest.get(request)
+    const authInfo = requestCtx.authInfo
+    /* v8 ignore next -- the fetch face always passes the AuthInfo it authenticated; only a non-HTTP entry would omit it */
+    return authInfo === undefined ? undefined : this.accessByAuth.get(authInfo)
   }
 
   /**
    * Authenticate one request's bearer token against the live grant table.
    * Refreshes the grant's idle deadline; an expired grant is removed here.
-   * @param header - the request's raw `Authorization` header value.
+   * @param token - the bearer token from the request's `Authorization` header.
    * @returns the grant's access, or undefined when the request is refused.
    */
-  private authenticate(header: string | null): McpHostAccess | undefined {
-    const token = parseBearerAuthorization(header)
-    if (token === undefined) return undefined
+  private authenticate(token: string): McpHostAccess | undefined {
     const tokenHash = hashToken(token)
     const grant = this.grants.get(tokenHash)
     if (grant === undefined) return undefined
