@@ -14,8 +14,11 @@ import z from '@deepseek-ai/schemastery'
 import type { AgentFactory } from '@deepseek-ai/dsh-agent'
 import type { ExternalHarnessProvider } from '@deepseek-ai/dsh-external-harness'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+// Side-effect type import: declaration-merges the optional `ctx.connection` the CLI routes register on.
+import type {} from '@deepseek-ai/dsh-client-connection'
 import { createOperatorFactory } from './lifecycle.ts'
 import type { ExternalHarnessPermissionMode } from './agent.ts'
+import { cliRoutes } from './cli-routes.ts'
 import { resolveMcpExposure } from './exposure.ts'
 import { findHarnessRoot } from './harness-note.ts'
 import type { McpToolExposure } from './exposure.ts'
@@ -26,6 +29,8 @@ export type { OperatorInitialState } from './agent.ts'
 export type { McpExposure, McpGrant, McpHost } from './types.ts'
 export { isExposedTool, resolveMcpExposure } from './exposure.ts'
 export { findHarnessRoot, harnessNoteMessage } from './harness-note.ts'
+export { CLI_STATUS_PATH, CLI_UPDATE_PATH, cliRoutes } from './cli-routes.ts'
+export type { CliStatusEntry } from './cli-routes.ts'
 export type { McpToolExposure } from './exposure.ts'
 
 /** Plugin name used by Cordis diagnostics and the Loader. */
@@ -75,7 +80,8 @@ export const Config: z<Partial<Config>, Config> = z.object({
 
 /**
  * Register one operator per external-harness provider, including providers
- * mounted after this plugin.
+ * mounted after this plugin, and, when the host serves browser routes, the
+ * coding-agent CLI status and update routes.
  * @param ctx - context carrying the agent and external-harness registries.
  * @param config - the permission level, MCP tool exposure, and harness root every operator uses.
  * @throws Error when `directTools` names a tool the grant filter rejects.
@@ -102,4 +108,9 @@ export function apply(ctx: Context, config: Config): void {
   }
   for (const provider of ctx.externalHarness.providers()) register(provider)
   ctx.on('external-harness/provider-added', (provider) => { register(provider) })
+  ctx.inject(['connection'], (scope) => {
+    for (const route of cliRoutes(scope)) {
+      scope.effect(() => scope.connection.fetch.register(route), `operatorExternal.route(${route.path})`)
+    }
+  })
 }

@@ -163,6 +163,12 @@ describe('subprocessCliHost', () => {
     expect(spawned.stdio.stdin).toBe('ignore')
   })
 
+  it('reports a spawn the service refused as a failed run', async () => {
+    const refuse = (message: unknown) => subprocessCliHost({ resolveExecutable: vi.fn(), spawn: () => { throw message } })
+    await expect(refuse(new Error('invalid argv')).run(['/t'], {}, 1000)).resolves.toEqual({ exitCode: null, timedOut: false, output: 'invalid argv' })
+    await expect(refuse('plain').run(['/t'], {}, 1000)).resolves.toEqual({ exitCode: null, timedOut: false, output: 'plain' })
+  })
+
   it('reports a command that failed to start with no exit code', async () => {
     const spawn = vi.fn(() => collectedHandle(Promise.reject(new Error('ENOENT')), '', 'boom'))
     const host = subprocessCliHost({ resolveExecutable: vi.fn(), spawn })

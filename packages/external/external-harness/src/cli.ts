@@ -11,7 +11,7 @@
 import { homedir } from 'node:os'
 import { delimiter } from 'node:path'
 import { expandHomePath } from '@deepseek-ai/dsh-home-paths'
-import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
+import type { SubprocessHandle, SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import type { ExternalHarnessCli, ExternalHarnessCliCommandResult, ExternalHarnessCliStatus } from './types.ts'
 
 /** In-memory cap on each collected probe or update stream, in bytes. */
@@ -242,14 +242,20 @@ export function subprocessCliHost(subprocess: Pick<SubprocessRuntime, 'resolveEx
     },
     async run(argv, env, timeoutMs) {
       const deadline = AbortSignal.timeout(timeoutMs)
-      const handle = subprocess.spawn({
-        argv,
-        cwd: homedir(),
-        stdio: { stdin: 'ignore', stdout: { maxBytes: OUTPUT_MAX_BYTES }, stderr: { maxBytes: OUTPUT_MAX_BYTES } },
-        graceMs: TERMINATE_GRACE_MS,
-        signal: deadline,
-        env: { ...env, NO_COLOR: '1' },
-      })
+      let handle: SubprocessHandle
+      try {
+        handle = subprocess.spawn({
+          argv,
+          cwd: homedir(),
+          stdio: { stdin: 'ignore', stdout: { maxBytes: OUTPUT_MAX_BYTES }, stderr: { maxBytes: OUTPUT_MAX_BYTES } },
+          graceMs: TERMINATE_GRACE_MS,
+          signal: deadline,
+          env: { ...env, NO_COLOR: '1' },
+        })
+      } catch (refused: unknown) {
+        // The service refused the spawn before any process existed; the caller reads it as a failed run.
+        return { exitCode: null, timedOut: false, output: refused instanceof Error ? refused.message : String(refused) }
+      }
       let exitCode: number | null = null
       try {
         exitCode = (await handle.done).exitCode
