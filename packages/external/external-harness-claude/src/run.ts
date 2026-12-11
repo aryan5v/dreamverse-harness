@@ -22,6 +22,7 @@ export function mapPermissionMode(mode: ExternalHarnessSpec['permissionMode']): 
   switch (mode) {
     case 'supervised': return 'default'
     case 'auto-edit': return 'acceptEdits'
+    case 'auto': return 'auto'
     case 'full': return 'bypassPermissions'
   }
 }
@@ -30,8 +31,8 @@ export function mapPermissionMode(mode: ExternalHarnessSpec['permissionMode']): 
 export interface ClaudeCodeRunOptions {
   /** Explicit credentials merged over the scrubbed parent environment. */
   readonly credentialEnv: Record<string, string>
-  /** Optional explicit path to the Claude Code executable. */
-  readonly pathToClaudeCodeExecutable?: string
+  /** Absolute path of the Claude Code executable the SDK spawns. */
+  readonly pathToClaudeCodeExecutable: string
   /** Host diagnostic sink for best-effort teardown and interrupt failures. */
   readonly onError?: (error: unknown) => void
 }
@@ -116,7 +117,7 @@ class ClaudeCodeRun implements ExternalHarnessRun {
 /**
  * Start one Claude Code turn.
  * @param spec - the resolved workspace, prompt, resume id, MCP grant, permission level, and abort signal.
- * @param options - resolved credentials, optional CLI path, and diagnostic sink.
+ * @param options - resolved credentials, CLI path, and diagnostic sink.
  * @returns the live run after the SDK accepted the request.
  */
 export function startClaudeCodeRun(
@@ -142,9 +143,7 @@ export function startClaudeCodeRun(
       mcpServers: { [spec.mcp.name]: { type: 'http', url: spec.mcp.url, headers: spec.mcp.headers } },
     },
     ...spec.instructions === undefined ? {} : { appendSystemPrompt: spec.instructions },
-    ...options.pathToClaudeCodeExecutable === undefined
-      ? {}
-      : { pathToClaudeCodeExecutable: options.pathToClaudeCodeExecutable },
+    pathToClaudeCodeExecutable: options.pathToClaudeCodeExecutable,
     ...permissionMode === 'default' ? { canUseTool: approvalCallback(spec) } : {},
   }
   try {

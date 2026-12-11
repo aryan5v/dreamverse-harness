@@ -23,6 +23,58 @@ export interface ExternalHarnessCapabilities {
   readonly approvals: boolean
 }
 
+/** The permission levels an operator can request; each provider maps them onto its own native modes. */
+export type ExternalHarnessPermissionMode = 'supervised' | 'auto-edit' | 'auto' | 'full'
+
+/**
+ * What a read-only probe found about the harness CLI installed on the host.
+ * Account identifiers such as email addresses and organization ids are never
+ * carried; `plan` is the subscription or sign-in method label only.
+ */
+export interface ExternalHarnessCliStatus {
+  /** Whether an executable was found at the configured path or on the search path. */
+  readonly installed: boolean
+  /** Absolute path of the executable that runs, when installed. */
+  readonly path?: string
+  /** Version the CLI reported, when it reported one. */
+  readonly version?: string
+  /** Whether the CLI reported a usable sign-in of its own. */
+  readonly signedIn: boolean
+  /** Subscription or sign-in method label, when the CLI reported one (for example `Max` or `ChatGPT`). */
+  readonly plan?: string
+}
+
+/** The outcome of one fixed maintenance command run against the installed CLI. */
+export interface ExternalHarnessCliCommandResult {
+  /** Whether the command exited with status 0 before its deadline. */
+  readonly ok: boolean
+  /** The command's combined output tail with terminal escape sequences removed. */
+  readonly output: string
+}
+
+/**
+ * The installed CLI behind a provider: its detected status and the fixed
+ * commands that update it and sign it in. Commands are fixed argv lists; no
+ * caller input reaches them.
+ */
+export interface ExternalHarnessCli {
+  /** The command a user runs in a terminal to sign the CLI in. */
+  readonly loginCommand: readonly string[]
+  /** The command {@link update} runs. */
+  readonly updateCommand: readonly string[]
+  /**
+   * Read the CLI status, probing on first use and after an explicit refresh.
+   * @param refresh - whether to discard the cached status and probe again.
+   * @returns the cached or freshly probed status; probe failures read as not installed or signed out.
+   */
+  status(refresh: boolean): Promise<ExternalHarnessCliStatus>
+  /**
+   * Run the CLI's own update command, then discard the cached status.
+   * @returns whether the update succeeded, with its output tail.
+   */
+  update(): Promise<ExternalHarnessCliCommandResult>
+}
+
 /**
  * One fully resolved request to start a conversation turn on an external
  * harness. The operator plugin owns resolution: it derives the workspace from
@@ -41,9 +93,10 @@ export interface ExternalHarnessSpec {
   /**
    * The conversation's permission level, mapped by each provider onto its own
    * native mode. `supervised` asks through {@link approve}; `auto-edit` accepts
-   * file edits without asking; `full` bypasses native permission checks.
+   * file edits without asking; `auto` runs the harness's own automatic-review
+   * mode with machine-wide access; `full` bypasses native permission checks.
    */
-  readonly permissionMode: 'supervised' | 'auto-edit' | 'full'
+  readonly permissionMode: ExternalHarnessPermissionMode
   /**
    * The MCP grant that exposes this deployment's own tools to the harness, or
    * `null` when the deployment hosts no MCP endpoint. A provider registers the
@@ -192,6 +245,8 @@ export interface ExternalHarnessProvider {
   readonly displayName: string
   /** Declared start-time features; consumers read these instead of the provider name. */
   readonly capabilities: ExternalHarnessCapabilities
+  /** The CLI installed on the host that runs this harness, when the provider runs one. */
+  readonly cli?: ExternalHarnessCli
   /**
    * Start one turn on the harness.
    * @param spec - the resolved workspace, prompt, resume id, MCP grant, environment, and approval bridge.

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ import type {
   SubprocessSpawnSpec,
 } from '@deepseek-ai/dsh-subprocess'
 import * as CodexPlugin from '../src/index.ts'
+import { fakeCliSubprocess } from '../../external-harness/tests/fake-cli.ts'
 import {
   codexAppServerArgv,
   DEFAULT_DISPOSE_GRACE_MS,
@@ -23,7 +24,21 @@ import { CodexAppServerWire, ExternalHarnessEventChannel, threadPermissionParams
 
 type JsonObject = Record<string, unknown>
 
-const CODEX_VERSION = '0.153.4'
+/** Fixed executable and auto sandbox every direct run receives. */
+const RUN_DEFAULTS = { executable: '/opt/codex', autoSandbox: 'danger-full-access' } as const
+
+/**
+ * A subprocess service whose lookups find `/opt/codex`, whose probes answer like a signed-in Codex 0.162.1, and whose
+ * app-server spawn returns the given child.
+ */
+function codexHost(child: FakeChild | undefined, login = { output: 'Logged in using ChatGPT\n', exitCode: 0 }) {
+  const probes = fakeCliSubprocess('/opt/codex', { '--version': { output: 'codex-cli 0.162.1\n' }, 'login status': login })
+  const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>((spawnSpec) => {
+    if (spawnSpec.argv[1] === 'app-server' && child !== undefined) return child.handle
+    return probes.spawn(spawnSpec)
+  })
+  return { resolveExecutable: probes.resolveExecutable, spawn }
+}
 
 function spec(overrides: Partial<ExternalHarnessSpec> = {}): ExternalHarnessSpec {
   return {
@@ -147,6 +162,11 @@ function fakeChild(options: FakeChildOptions = {}): FakeChild {
   return { handle, peer, fromChild, toChild, stderr, fail, terminate }
 }
 
+/** The app-server spawn among a plugin's probe and run spawns. */
+function appServerSpawn(spawn: ReturnType<typeof codexHost>['spawn']): SubprocessSpawnSpec | undefined {
+  return spawn.mock.calls.map(call => call[0]).find(spawned => spawned.argv[1] === 'app-server')
+}
+
 async function nextTask(): Promise<void> {
   await new Promise<void>((resolve) => { setImmediate(resolve) })
 }
@@ -183,7 +203,7 @@ async function startRun(
 ): Promise<StartedRun> {
   const child = fakeChild()
   const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>(() => child.handle)
-  const starting = startCodexRun(spec(overrides), { spawn, ...runOptions })
+  const starting = startCodexRun(spec(overrides), { ...RUN_DEFAULTS, spawn, ...runOptions })
   const method = overrides.resumeId === undefined ? 'thread/start' : 'thread/resume'
   const initialize = await child.peer.nextMethod('initialize')
   child.peer.respond(initialize, { userAgent: 'codex-cli 0.153.4' })
@@ -221,26 +241,14 @@ function delta(method: string, text: unknown): JsonObject {
 }
 
 describe('package contract', () => {
-  it('ships the official codex dependency and the fixed app-server argv', () => {
+  it('launches the installed codex app-server over stdio and ships no bundled codex', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
     }
     expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-sdk-protocol', 'workspace:*')
-    expect(manifest.dependencies).toHaveProperty('@openai/codex', CODEX_VERSION)
-
-    const codexPackageJson = fileURLToPath(import.meta.resolve('@openai/codex/package.json'))
-    const codexManifest = JSON.parse(readFileSync(codexPackageJson, 'utf8')) as {
-      version: string
-      bin: { codex: string }
-    }
-    expect(codexManifest.version).toBe(CODEX_VERSION)
-    expect(codexAppServerArgv()).toEqual([
-      process.execPath,
-      resolve(dirname(codexPackageJson), codexManifest.bin.codex),
-      'app-server',
-      '--stdio',
-    ])
+    expect(manifest.dependencies).not.toHaveProperty('@openai/codex')
+    expect(codexAppServerArgv('/opt/codex')).toEqual(['/opt/codex', 'app-server', '--stdio'])
     expect(DEFAULT_DISPOSE_GRACE_MS).toBe(3_000)
   })
 
@@ -280,15 +288,20 @@ describe('ExternalHarnessEventChannel', () => {
 
 describe('threadPermissionParams', () => {
   it('maps every operator level onto the native Codex fields', () => {
-    expect(threadPermissionParams('supervised')).toEqual({ approvalPolicy: 'on-request', sandbox: 'workspace-write' })
-    expect(threadPermissionParams('auto-edit')).toEqual({ approvalPolicy: 'on-failure', sandbox: 'workspace-write' })
-    expect(threadPermissionParams('full')).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
+    expect(threadPermissionParams('supervised', 'danger-full-access')).toEqual({ approvalPolicy: 'on-request', sandbox: 'workspace-write' })
+    expect(threadPermissionParams('auto-edit', 'danger-full-access')).toEqual({ approvalPolicy: 'on-failure', sandbox: 'workspace-write' })
+    expect(threadPermissionParams('auto', 'danger-full-access'))
+      .toEqual({ approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: 'danger-full-access' })
+    expect(threadPermissionParams('auto', 'workspace-write'))
+      .toEqual({ approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: 'workspace-write' })
+    expect(threadPermissionParams('full', 'workspace-write')).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access' })
   })
 })
 
 describe('CodexAppServerWire lifecycle', () => {
   it('starts and closes idempotently without a native id', () => {
     const wire = new CodexAppServerWire({
+      autoSandbox: 'danger-full-access',
       input: new PassThrough(),
       output: new PassThrough(),
       permissionMode: 'supervised',
@@ -302,11 +315,56 @@ describe('CodexAppServerWire lifecycle', () => {
   })
 })
 
+describe('parseCodexAuth', () => {
+  it('reads the sign-in method of a signed-in CLI as its plan', () => {
+    expect(CodexPlugin.parseCodexAuth({ exitCode: 0, timedOut: false, output: 'Logged in using ChatGPT\n' }))
+      .toEqual({ signedIn: true, plan: 'ChatGPT' })
+    expect(CodexPlugin.parseCodexAuth({ exitCode: 0, timedOut: false, output: 'Logged in using an API key - sk-***\n' }))
+      .toEqual({ signedIn: true, plan: 'API key - sk-***' })
+  })
+
+  it('reads a signed-out or failing probe as signed out', () => {
+    expect(CodexPlugin.parseCodexAuth({ exitCode: 1, timedOut: false, output: 'Not logged in\n' })).toEqual({ signedIn: false })
+    expect(CodexPlugin.parseCodexAuth({ exitCode: 1, timedOut: false, output: 'Logged in using ChatGPT\n' })).toEqual({ signedIn: false })
+  })
+})
+
 describe('codex provider plugin', () => {
+  it('reports the installed CLI and probes with the configured Codex home', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ExternalHarnessService)
+    const host = codexHost(undefined)
+    ctx.provide('subprocess', host as never)
+    await ctx.plugin(CodexPlugin, { codexHome: '/opt/codex-home', codexPath: '/opt/codex' })
+    const cli = ctx.externalHarness.get('codex')?.cli
+    await expect(cli?.status(false)).resolves.toEqual({
+      installed: true, path: '/opt/codex', version: '0.162.1', signedIn: true, plan: 'ChatGPT',
+    })
+    expect(cli?.loginCommand).toEqual(['codex', 'login'])
+    expect(cli?.updateCommand).toEqual(['codex', 'update'])
+    expect(host.spawn.mock.calls[1]?.[0]).toMatchObject({ argv: ['/opt/codex', 'login', 'status'], env: { CODEX_HOME: '/opt/codex-home' } })
+    expect(CodexPlugin.Config({}).autoSandbox).toBe('danger-full-access')
+    // @ts-expect-error -- an unsupported sandbox is rejected at load.
+    expect(() => CodexPlugin.Config({ autoSandbox: 'read-only' })).toThrow()
+    await ctx.fiber.dispose()
+  })
+
+  it('refuses to start a signed-out CLI with the command to run', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ExternalHarnessService)
+    const host = codexHost(undefined, { output: 'Not logged in\n', exitCode: 1 })
+    ctx.provide('subprocess', host as never)
+    await ctx.plugin(CodexPlugin, {})
+    await expect(ctx.externalHarness.get('codex')!.start(spec()))
+      .rejects.toThrow('Codex is signed out: run `codex login` in a terminal, then try again.')
+    expect(appServerSpawn(host.spawn)).toBeUndefined()
+    await ctx.fiber.dispose()
+  })
+
   it('registers and unregisters the codex provider', async () => {
     const ctx = new Context()
     await ctx.plugin(ExternalHarnessService)
-    ctx.provide('subprocess', { spawn: vi.fn() } as never)
+    ctx.provide('subprocess', codexHost(undefined) as never)
     const fiber = await ctx.plugin(CodexPlugin, {})
     expect(ctx.externalHarness.get('codex')).toMatchObject({
       name: 'codex',
@@ -326,12 +384,12 @@ describe('codex provider plugin', () => {
     const ctx = new Context()
     await ctx.plugin(ExternalHarnessService)
     const child = fakeChild()
-    const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>(() => child.handle)
-    ctx.provide('subprocess', { spawn } as never)
-    CodexPlugin.apply(ctx, { codexHome: '/opt/codex-home' })
+    const { spawn, resolveExecutable } = codexHost(child)
+    ctx.provide('subprocess', { spawn, resolveExecutable } as never)
+    CodexPlugin.apply(ctx, CodexPlugin.Config({ codexHome: '/opt/codex-home' }))
     const starting = ctx.externalHarness.get('codex')!.start(spec())
     const run = await drive(child, starting)
-    expect(spawn.mock.calls[0]?.[0]).toMatchObject({ env: { CODEX_HOME: '/opt/codex-home' } })
+    expect(appServerSpawn(spawn)).toMatchObject({ argv: ['/opt/codex', 'app-server', '--stdio'], env: { CODEX_HOME: '/opt/codex-home' } })
     await run.dispose()
     await ctx.fiber.dispose()
   })
@@ -340,14 +398,14 @@ describe('codex provider plugin', () => {
     const ctx = new Context()
     await ctx.plugin(ExternalHarnessService)
     const child = fakeChild({ waitForExitError: new Error('named release failure') })
-    const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>(() => child.handle)
-    ctx.provide('subprocess', { spawn } as never)
+    const { spawn, resolveExecutable } = codexHost(child)
+    ctx.provide('subprocess', { spawn, resolveExecutable } as never)
     const warnings: string[] = []
     ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
     await ctx.plugin(CodexPlugin, {})
     const starting = ctx.externalHarness.get('codex')!.start(spec())
     const run = await drive(child, starting)
-    expect(spawn.mock.calls[0]?.[0]).toMatchObject({ env: {} })
+    expect(appServerSpawn(spawn)).toMatchObject({ env: {} })
     await run.dispose()
     expect(warnings.some(message => message.includes('named release failure'))).toBe(true)
     await ctx.fiber.dispose()
@@ -357,8 +415,8 @@ describe('codex provider plugin', () => {
     const ctx = new Context()
     await ctx.plugin(ExternalHarnessService)
     const child = fakeChild({ stdinEndError: 'plain release failure' })
-    const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>(() => child.handle)
-    ctx.provide('subprocess', { spawn } as never)
+    const { spawn, resolveExecutable } = codexHost(child)
+    ctx.provide('subprocess', { spawn, resolveExecutable } as never)
     const warnings: string[] = []
     ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
     await ctx.plugin(CodexPlugin, {})
@@ -416,6 +474,7 @@ describe('startCodexRun handshake and options', () => {
 
   it.each([
     ['auto-edit', { approvalPolicy: 'on-failure', sandbox: 'workspace-write' }],
+    ['auto', { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: 'danger-full-access' }],
     ['full', { approvalPolicy: 'never', sandbox: 'danger-full-access' }],
   ] as const)('maps %s onto native thread fields', async (permissionMode, expected) => {
     const { run, threadRequest } = await startRun({ permissionMode })
@@ -435,19 +494,19 @@ describe('startCodexRun handshake and options', () => {
     const controller = new AbortController()
     controller.abort()
     const spawn = vi.fn<(spec: SubprocessSpawnSpec) => SubprocessHandle>()
-    await expect(startCodexRun(spec({ signal: controller.signal }), { spawn }))
+    await expect(startCodexRun(spec({ signal: controller.signal }), { ...RUN_DEFAULTS, spawn }))
       .rejects.toThrow('aborted before app-server startup')
     expect(spawn).not.toHaveBeenCalled()
   })
 
   it('normalizes a non-Error spawn failure', async () => {
-    await expect(startCodexRun(spec(), { spawn: () => { throw 'no app-server' } }))
+    await expect(startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => { throw 'no app-server' } }))
       .rejects.toThrow('no app-server')
   })
 
   it('releases the child when the thread response is invalid', async () => {
     const child = fakeChild()
-    const starting = startCodexRun(spec(), { spawn: () => child.handle })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -459,7 +518,7 @@ describe('startCodexRun handshake and options', () => {
 
   it('releases the child when the turn response is invalid', async () => {
     const child = fakeChild()
-    const starting = startCodexRun(spec(), { spawn: () => child.handle })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -473,7 +532,7 @@ describe('startCodexRun handshake and options', () => {
 
   it('releases the child when initialize fails', async () => {
     const child = fakeChild()
-    const starting = startCodexRun(spec(), { spawn: () => child.handle })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.send({ id: initialize.id, error: { code: -32000, message: 'initialize refused' } })
     await expect(starting).rejects.toThrow('initialize refused')
@@ -493,7 +552,7 @@ describe('startCodexRun handshake and options', () => {
   it('reports a wait-for-exit failure through the diagnostic sink', async () => {
     const onError = vi.fn()
     const child = fakeChild({ waitForExitError: new Error('never exited') })
-    const starting = startCodexRun(spec(), { spawn: () => child.handle, onError })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle, onError })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -509,7 +568,7 @@ describe('startCodexRun handshake and options', () => {
   it('reports a stdin close failure through the diagnostic sink', async () => {
     const onError = vi.fn()
     const child = fakeChild({ stdinEndError: new Error('stdin closed') })
-    const starting = startCodexRun(spec(), { spawn: () => child.handle, onError })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle, onError })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -652,7 +711,7 @@ describe('event folding', () => {
 
   it('buffers notifications that arrive before the turn id is authoritative', async () => {
     const child = fakeChild()
-    const starting = startCodexRun(spec(), { spawn: () => child.handle })
+    const starting = startCodexRun(spec(), { ...RUN_DEFAULTS, spawn: () => child.handle })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -1002,7 +1061,7 @@ describe('interrupt', () => {
   it('no-ops when the caller aborts before the turn id is authoritative', async () => {
     const child = fakeChild()
     const controller = new AbortController()
-    const starting = startCodexRun(spec({ signal: controller.signal }), { spawn: () => child.handle })
+    const starting = startCodexRun(spec({ signal: controller.signal }), { ...RUN_DEFAULTS, spawn: () => child.handle })
     const initialize = await child.peer.nextMethod('initialize')
     child.peer.respond(initialize, {})
     await child.peer.nextMethod('initialized')
@@ -1016,7 +1075,7 @@ describe('interrupt', () => {
   it('no-ops when the caller aborts before the thread is known', async () => {
     const child = fakeChild()
     const controller = new AbortController()
-    const starting = startCodexRun(spec({ signal: controller.signal }), { spawn: () => child.handle })
+    const starting = startCodexRun(spec({ signal: controller.signal }), { ...RUN_DEFAULTS, spawn: () => child.handle })
     await child.peer.nextMethod('initialize')
     controller.abort(new Error('cancelled before the thread'))
     await expect(starting).rejects.toThrow('cancelled before the thread')

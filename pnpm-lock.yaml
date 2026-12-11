@@ -10734,6 +10734,10 @@ importers:
         version: 18.3.1
 
   packages/external/external-harness:
+    dependencies:
+      '@deepseek-ai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -10741,6 +10745,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
 
   packages/external/external-harness-claude:
     dependencies:
@@ -10775,9 +10782,6 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      '@openai/codex':
-        specifier: 0.153.4
-        version: 0.153.4
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -10819,6 +10823,9 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@deepseek-ai/dsh-home-paths':
+        specifier: workspace:*
+        version: link:../../util/home-paths
       '@deepseek-ai/dsh-mcp-host':
         specifier: workspace:*
         version: link:../../mcp/mcp-host

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import AgentRegistry, { agentPresetForOperator } from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentHandle, AssistantStreamFrame } from '@deepseek-ai/dsh-agent'
 import ExternalHarnessService from '@deepseek-ai/dsh-external-harness'
@@ -44,7 +47,7 @@ async function mount(options: {
   await ctx.plugin(ExternalHarnessService)
   const provider = new ManualProvider(OPERATOR)
   ctx.externalHarness.registerProvider(provider)
-  await ctx.plugin(OperatorPlugin, { permissionMode: options.permissionMode ?? 'supervised', toolExposure: 'deferred', directTools: [] })
+  await ctx.plugin(OperatorPlugin, { permissionMode: options.permissionMode ?? 'supervised', toolExposure: 'deferred', directTools: [], harnessRoot: '/srv/dreamverse' })
   return { ctx, provider }
 }
 
@@ -90,7 +93,7 @@ describe('operator-external plugin', () => {
   })
 
   it('maps the configured permission level onto every start spec', async () => {
-    for (const mode of ['supervised', 'auto-edit', 'full'] as const) {
+    for (const mode of ['supervised', 'auto-edit', 'auto', 'full'] as const) {
       const { ctx, provider } = await mount({ permissionMode: mode })
       const handle = await createAgent(ctx)
       handle.agent.followup(userMessage('hello'))
@@ -101,6 +104,36 @@ describe('operator-external plugin', () => {
       await handle.agent.whenIdle()
       await handle.dispose()
     }
+  })
+})
+
+describe('operator configuration', () => {
+  it('defaults to the auto permission level and leaves the harness root to detection', () => {
+    const config = OperatorPlugin.Config({})
+    expect(config.permissionMode).toBe('auto')
+    expect(config.harnessRoot).toBeUndefined()
+    // @ts-expect-error -- an unknown permission level is rejected at load.
+    expect(() => OperatorPlugin.Config({ permissionMode: 'bypass' })).toThrow()
+  })
+
+  it('names the detected checkout root and DSH_HOME when no root is configured', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(ExternalHarnessService)
+    const provider = new ManualProvider(OPERATOR)
+    ctx.externalHarness.registerProvider(provider)
+    await ctx.plugin(OperatorPlugin, { toolExposure: 'deferred', directTools: [] })
+    const handle = await createAgent(ctx)
+    handle.agent.followup(userMessage('hello'))
+    const run = await provider.nextRun()
+    const root = OperatorPlugin.findHarnessRoot(dirname(fileURLToPath(import.meta.url)))
+    expect(provider.specs[0]?.prompt).toContain(`runs from ${root}, and its state and logs are in ${resolveDshHome()} (DSH_HOME)`)
+    expect(provider.specs[0]?.permissionMode).toBe('auto')
+    run.emit({ type: 'turn-completed' })
+    run.finish()
+    await handle.agent.whenIdle()
+    await handle.dispose()
   })
 })
 
@@ -121,12 +154,19 @@ describe('operator turn lifecycle', () => {
     expect(typesOf(handle.agent)).toEqual([
       'turn/start',
       'user/message',
+      'user/message',
       'step/start',
       'external-harness/native-session',
       'assistant/message',
       'step/end',
       'turn/end',
     ])
+    const [note, user] = eventsOf(handle.agent).filter(event => event.type === 'user/message')
+    expect(note?.data).toMatchObject({ source: { kind: 'operator-external', form: 'instructions' } })
+    expect(user?.data).toMatchObject({ source: { kind: 'user' } })
+    const noteText = 'The app hosting this conversation runs from /srv/dreamverse, and its state and logs are in '
+    expect(provider.specs[0]?.prompt.startsWith(noteText)).toBe(true)
+    expect(provider.specs[0]?.prompt.endsWith('\n\nhello')).toBe(true)
     const assistant = eventsOf(handle.agent).find(event => event.type === 'assistant/message')
     expect(assistant?.data).toMatchObject({
       turn: 1,

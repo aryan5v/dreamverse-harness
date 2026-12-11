@@ -23,7 +23,7 @@ import {
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import { OperatorAgent } from './agent.ts'
-import type { ExternalHarnessPermissionMode, OperatorInitialState } from './agent.ts'
+import type { ExternalHarnessPermissionMode, HarnessLocation, OperatorInitialState } from './agent.ts'
 import type { McpExposure } from './types.ts'
 
 /** One Session's owned write handle plus the count of events already stored through it. */
@@ -42,12 +42,14 @@ export interface OperatorRuntime {
   readonly permissionMode: ExternalHarnessPermissionMode
   /** Tool filter and direct-listing predicate of every MCP grant. */
   readonly exposure: McpExposure
+  /** The harness root and state directory every conversation's first-turn note names. */
+  readonly location: HarnessLocation
 }
 
 /**
  * Build the keyed Agent factory one provider registers with
  * `ctx.agents.registerOperator`.
- * @param runtime - operator context, provider, permission level, and MCP tool exposure.
+ * @param runtime - operator context, provider, permission level, MCP tool exposure, and harness location.
  * @returns the factory that creates and resumes this provider's conversations.
  */
 export function createOperatorFactory(runtime: OperatorRuntime): AgentFactory {
@@ -171,6 +173,7 @@ async function publish(
     runtime.provider,
     runtime.permissionMode,
     runtime.exposure,
+    runtime.location,
     initial,
   )
   const ownerAbort = new AbortController()

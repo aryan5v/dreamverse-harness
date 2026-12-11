@@ -16,6 +16,8 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type { ExternalHarnessProvider } from './types.ts'
 
 export type * from './types.ts'
+export { LocalCli, cliSearchPath, parseVersion, stripAnsi, subprocessCliHost } from './cli.ts'
+export type { LocalCliAuth, LocalCliHost, LocalCliRunResult, LocalCliSpec } from './cli.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

@@ -8,6 +8,7 @@ import ExternalHarnessService from '@deepseek-ai/dsh-external-harness'
 import type { ExternalHarnessEvent, ExternalHarnessSpec } from '@deepseek-ai/dsh-external-harness'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import * as OpencodePlugin from '../src/index.ts'
+import { fakeCliSubprocess } from '../../external-harness/tests/fake-cli.ts'
 import type { Config } from '../src/index.ts'
 import { isProcessGroupAlive, killProcessGroup, OpencodeServerLedger } from '../src/ledger.ts'
 import { fakeOpencodeCommand, makeTempRoot } from './fixtures/fake-binary.ts'
@@ -77,24 +78,56 @@ const windows = process.platform === 'win32'
 /** Build a full validated plugin configuration. */
 function config(ledgerDirectory: string, overrides: Partial<Config> = {}): Config {
   return {
-    opencodePath: overrides.opencodePath ?? 'opencode',
-    credentialRef: overrides.credentialRef ?? 'OPENCODE_API_KEY',
+    ...overrides.opencodePath === undefined ? {} : { opencodePath: overrides.opencodePath },
+    searchDirectories: [],
+    probeTimeoutMs: 1000,
+    updateTimeoutMs: 1000,
+    ...overrides.credentialRef === undefined ? {} : { credentialRef: overrides.credentialRef },
     serverStartTimeoutMs: overrides.serverStartTimeoutMs ?? 1000,
     ledgerDirectory,
     ...overrides.model === undefined ? {} : { model: overrides.model },
   }
 }
 
+/** `opencode auth list` with one stored credential, as OpenCode 1.19.6 prints it after escape sequences are removed. */
+const AUTH_LIST = '┌  Credentials ~/.local/share/opencode/auth.json\n│\n●  OpenCode Go api\n│\n└  1 credentials\n'
+
+/** A context with the registry and a fake host CLI at `path` (absent means not installed). */
+async function context(path: string | undefined, auth = AUTH_LIST): Promise<Context> {
+  const ctx = new Context()
+  await ctx.plugin(ExternalHarnessService)
+  ctx.provide('subprocess', fakeCliSubprocess(path, { '--version': { output: '1.19.6\n' }, 'auth list': { output: auth } }) as never)
+  return ctx
+}
+
+describe('parseOpencodeAuth', () => {
+  it('names the providers with stored credentials as the plan', () => {
+    const two = AUTH_LIST.replace('└  1 credentials', '●  Anthropic oauth\n│\n└  2 credentials')
+    expect(OpencodePlugin.parseOpencodeAuth({ exitCode: 0, timedOut: false, output: AUTH_LIST })).toEqual({ signedIn: true, plan: 'OpenCode Go' })
+    expect(OpencodePlugin.parseOpencodeAuth({ exitCode: 0, timedOut: false, output: two })).toEqual({ signedIn: true, plan: 'OpenCode Go, Anthropic' })
+  })
+
+  it('reads an empty list or a failed probe as signed out', () => {
+    expect(OpencodePlugin.parseOpencodeAuth({ exitCode: 0, timedOut: false, output: '┌  Credentials\n└  0 credentials\n' })).toEqual({ signedIn: false })
+    expect(OpencodePlugin.parseOpencodeAuth({ exitCode: 1, timedOut: false, output: AUTH_LIST })).toEqual({ signedIn: false })
+  })
+})
+
 describe('opencode provider plugin', () => {
   it('registers the opencode provider with its declared capabilities', async () => {
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
+    const ctx = await context('/home/u/.opencode/bin/opencode')
     await ctx.plugin(OpencodePlugin, config(join(root(), 'ledger')))
-    expect(ctx.externalHarness.get('opencode')).toMatchObject({
+    const provider = ctx.externalHarness.get('opencode')
+    expect(provider).toMatchObject({
       name: 'opencode',
       displayName: 'OpenCode',
       capabilities: { resume: true, steer: false, approvals: true },
     })
+    await expect(provider?.cli?.status(false)).resolves.toEqual({
+      installed: true, path: '/home/u/.opencode/bin/opencode', version: '1.19.6', signedIn: true, plan: 'OpenCode Go',
+    })
+    expect(provider?.cli?.loginCommand).toEqual(['opencode', 'auth', 'login'])
+    expect(provider?.cli?.updateCommand).toEqual(['opencode', 'upgrade'])
   })
 
   it('reaps orphaned server groups recorded by a dead harness and logs the count', async () => {
@@ -110,8 +143,7 @@ describe('opencode provider plugin', () => {
       args: ['serve'],
       startedAt: '2026-01-01T00:00:00.000Z',
     })
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
+    const ctx = await context(undefined)
     const logged: string[] = []
     ctx.logger.info = ((message: unknown) => { logged.push(String(message)) }) as typeof ctx.logger.info
     await ctx.plugin(OpencodePlugin, config(ledgerDirectory))
@@ -122,8 +154,7 @@ describe('opencode provider plugin', () => {
 
   it.skipIf(windows)('resolves the credential reference and runs a turn on the spawned fixture', async () => {
     const directory = root()
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
+    const ctx = await context(fakeOpencodeCommand(directory), '└  0 credentials\n')
     const resolve = vi.fn(async () => ({ value: 'key-value', source: 'env' }))
     ctx.provide('credentials', { resolve } as never)
     await ctx.plugin(OpencodePlugin, config(join(directory, 'ledger'), {
@@ -149,21 +180,18 @@ describe('opencode provider plugin', () => {
 
   it.skipIf(windows)('starts without a credentials service and without a resolving reference', async () => {
     const directory = root()
-    const bare = new Context()
-    await bare.plugin(ExternalHarnessService)
+    const bare = await context(fakeOpencodeCommand(directory))
     await bare.plugin(OpencodePlugin, config(join(directory, 'ledger'), {
-      opencodePath: fakeOpencodeCommand(directory),
       serverStartTimeoutMs: 5000,
     }))
     const bareRun = await bare.externalHarness.get('opencode')?.start(spec())
     expect(bareRun).toBeDefined()
     await bareRun?.dispose()
 
-    const empty = new Context()
-    await empty.plugin(ExternalHarnessService)
+    const empty = await context(fakeOpencodeCommand(directory))
     empty.provide('credentials', { resolve: async () => undefined } as never)
     await empty.plugin(OpencodePlugin, config(join(directory, 'ledger'), {
-      opencodePath: fakeOpencodeCommand(directory),
+      credentialRef: 'OPENCODE_API_KEY',
       serverStartTimeoutMs: 5000,
     }))
     const emptyRun = await empty.externalHarness.get('opencode')?.start(spec())
@@ -171,22 +199,21 @@ describe('opencode provider plugin', () => {
     await emptyRun?.dispose()
   })
 
-  it.skipIf(windows)('reports a clear error when the opencode binary is missing', async () => {
-    const directory = root()
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
-    await ctx.plugin(OpencodePlugin, config(join(directory, 'ledger'), {
-      opencodePath: join(directory, 'no-such-opencode'),
-      serverStartTimeoutMs: 500,
-    }))
-    await expect(ctx.externalHarness.get('opencode')?.start(spec())).rejects.toThrow(/cannot start OpenCode server/)
+  it('refuses to start a missing or signed-out CLI with the command to run', async () => {
+    const missing = await context(undefined)
+    await missing.plugin(OpencodePlugin, config(join(root(), 'ledger')))
+    await expect(missing.externalHarness.get('opencode')?.start(spec()))
+      .rejects.toThrow('OpenCode is not installed on this computer: install it, then run `opencode auth login` in a terminal.')
+    const signedOut = await context('/opt/opencode', '└  0 credentials\n')
+    await signedOut.plugin(OpencodePlugin, config(join(root(), 'ledger')))
+    await expect(signedOut.externalHarness.get('opencode')?.start(spec()))
+      .rejects.toThrow('OpenCode is signed out: run `opencode auth login` in a terminal, then try again.')
   })
 
   it.skipIf(windows)('stops the owned server when the prompt is refused', async () => {
     const directory = root()
     const ledgerDirectory = join(directory, 'ledger')
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
+    const ctx = await context(fakeOpencodeCommand(directory))
     await ctx.plugin(OpencodePlugin, config(ledgerDirectory, {
       opencodePath: fakeOpencodeCommand(directory),
       serverStartTimeoutMs: 5000,
@@ -200,8 +227,7 @@ describe('opencode provider plugin', () => {
   it.skipIf(windows)('logs a failed interrupt through the provider diagnostic sink', async () => {
     const directory = root()
     const ledgerDirectory = join(directory, 'ledger')
-    const ctx = new Context()
-    await ctx.plugin(ExternalHarnessService)
+    const ctx = await context(fakeOpencodeCommand(directory))
     const warnings: string[] = []
     ctx.logger.warn = ((message: unknown) => { warnings.push(String(message)) }) as typeof ctx.logger.warn
     await ctx.plugin(OpencodePlugin, config(ledgerDirectory, {

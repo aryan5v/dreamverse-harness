@@ -1,6 +1,6 @@
 /**
- * One external-harness turn on the packaged Codex app-server: spawn the fixed
- * package-local wrapper, complete the JSON-RPC handshake, open or resume the
+ * One external-harness turn on the installed Codex app-server: spawn the
+ * detected `codex` executable, complete the JSON-RPC handshake, open or resume the
  * native thread, start the turn, and publish the normalized event stream only
  * after the turn id is authoritative. Teardown releases the managed process
  * range to quiescence.
@@ -8,45 +8,31 @@
  * @module @deepseek-ai/dsh-external-harness-codex/run
  */
 
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
 import type { ExternalHarnessEvent, ExternalHarnessRun, ExternalHarnessSpec } from '@deepseek-ai/dsh-external-harness'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { CodexAppServerWire } from './wire.ts'
+import type { CodexAutoSandbox } from './wire.ts'
 
 /** Fixed grace between process-termination tiers for one app-server run. */
 export const DEFAULT_DISPOSE_GRACE_MS = 3_000
 
-interface CodexPackageManifest {
-  readonly bin: {
-    readonly codex: string
-  }
-}
-
-const codexPackageJsonPath = createRequire(import.meta.url).resolve('@openai/codex/package.json')
-const codexPackageManifest = JSON.parse(
-  readFileSync(codexPackageJsonPath, 'utf8'),
-) as CodexPackageManifest
-
-/** Absolute package-local JavaScript wrapper selected by the package manifest. */
-const CODEX_PACKAGE_BIN = resolve(
-  dirname(codexPackageJsonPath),
-  codexPackageManifest.bin.codex,
-)
-
 /**
- * Fixed package-local app-server command, independent of the host `PATH`.
- * @returns Node, the official wrapper, and the fixed app-server arguments.
+ * The app-server command of the installed Codex CLI.
+ * @param executable - absolute path of the detected `codex` executable.
+ * @returns the executable and the fixed app-server arguments.
  */
-export function codexAppServerArgv(): string[] {
-  return [process.execPath, CODEX_PACKAGE_BIN, 'app-server', '--stdio']
+export function codexAppServerArgv(executable: string): string[] {
+  return [executable, 'app-server', '--stdio']
 }
 
 /** Fully resolved inputs for one app-server run. */
 export interface CodexRunOptions {
   /** Shared subprocess service spawn operation. */
   readonly spawn: (spec: SubprocessSpawnSpec) => SubprocessHandle
+  /** Absolute path of the installed `codex` executable. */
+  readonly executable: string
+  /** The sandbox mode the `auto` permission level runs in. */
+  readonly autoSandbox: CodexAutoSandbox
   /** Optional Codex home directory exported as `CODEX_HOME` for account isolation. */
   readonly codexHome?: string
   /** Host diagnostic sink for best-effort teardown and interrupt failures. */
@@ -124,9 +110,9 @@ class CodexExternalRun implements ExternalHarnessRun {
 }
 
 /**
- * Start one external-harness turn on the packaged Codex app-server.
+ * Start one external-harness turn on the installed Codex app-server.
  * @param spec - the resolved workspace, prompt, resume id, MCP grant, permission level, and abort signal.
- * @param options - the subprocess spawn operation, optional Codex home, and diagnostic sink.
+ * @param options - the subprocess spawn operation, executable, auto sandbox, optional Codex home, and diagnostic sink.
  * @returns the live run after the thread and turn were accepted.
  */
 export async function startCodexRun(
@@ -139,7 +125,7 @@ export async function startCodexRun(
   let child: SubprocessHandle
   try {
     child = options.spawn({
-      argv: codexAppServerArgv(),
+      argv: codexAppServerArgv(options.executable),
       cwd: spec.cwd,
       stdio: { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
       graceMs: DEFAULT_DISPOSE_GRACE_MS,
@@ -158,6 +144,7 @@ export async function startCodexRun(
     input: stdout,
     output: stdin,
     permissionMode: spec.permissionMode,
+    autoSandbox: options.autoSandbox,
     approve: spec.approve,
     ...options.onError === undefined ? {} : { onError: options.onError },
     ...spec.mcp === null ? {} : { mcpServer: spec.mcp.name },

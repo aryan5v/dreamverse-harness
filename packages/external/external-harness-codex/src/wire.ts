@@ -20,20 +20,31 @@ export interface CodexThreadPermissionParams {
   readonly approvalPolicy: string
   /** Native Codex sandbox mode (`workspace-write` or `danger-full-access`). */
   readonly sandbox: string
+  /** Where Codex routes approval requests; `auto_review` is Codex's automatic reviewer. */
+  readonly approvalsReviewer?: string
 }
+
+/** The sandbox modes the `auto` level can run in. */
+export type CodexAutoSandbox = 'workspace-write' | 'danger-full-access'
 
 /**
  * Map the operator's permission level onto Codex's own approval and sandbox
  * fields. `auto-edit` accepts sandboxed edits and asks only when the sandbox
  * refuses a command (`on-failure`), which is Codex's documented mode for that
- * behavior.
+ * behavior. `auto` routes every approval request to Codex's automatic reviewer
+ * (the app-server form of `--approve-for-me`) in the configured sandbox.
  * @param mode - the conversation's requested permission level.
+ * @param autoSandbox - the sandbox mode the `auto` level runs in.
  * @returns the exact native `thread/start` fields, never an emulation.
  */
-export function threadPermissionParams(mode: ExternalHarnessSpec['permissionMode']): CodexThreadPermissionParams {
+export function threadPermissionParams(
+  mode: ExternalHarnessSpec['permissionMode'],
+  autoSandbox: CodexAutoSandbox,
+): CodexThreadPermissionParams {
   switch (mode) {
     case 'supervised': return { approvalPolicy: 'on-request', sandbox: 'workspace-write' }
     case 'auto-edit': return { approvalPolicy: 'on-failure', sandbox: 'workspace-write' }
+    case 'auto': return { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: autoSandbox }
     case 'full': return { approvalPolicy: 'never', sandbox: 'danger-full-access' }
   }
 }
@@ -91,6 +102,8 @@ export interface CodexWireOptions {
   readonly output: Writable
   /** The conversation's permission level, mapped onto `thread/start` fields. */
   readonly permissionMode: ExternalHarnessSpec['permissionMode']
+  /** The sandbox mode the `auto` level runs in. */
+  readonly autoSandbox: CodexAutoSandbox
   /** The conversation's approval bridge for the four interactive request kinds. */
   readonly approve: ExternalHarnessSpec['approve']
   /** Host diagnostic sink for best-effort interrupt failures. */
@@ -267,7 +280,7 @@ export class CodexAppServerWire {
   async openThread(spec: ExternalHarnessSpec, signal: AbortSignal): Promise<void> {
     const params: JsonObject = {
       cwd: spec.cwd,
-      ...threadPermissionParams(spec.permissionMode),
+      ...threadPermissionParams(spec.permissionMode, this.options.autoSandbox),
       ...spec.instructions === undefined ? {} : { developerInstructions: spec.instructions },
       ...spec.mcp === null ? {} : {
         config: {

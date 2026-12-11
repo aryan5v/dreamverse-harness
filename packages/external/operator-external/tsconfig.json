@@ -38,6 +38,9 @@
     },
     {
       "path": "../../mcp/mcp-host"
+    },
+    {
+      "path": "../../util/home-paths"
     }
   ]
 }

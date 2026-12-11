@@ -21,7 +21,13 @@ import type {
 } from '@deepseek-ai/dsh-agent'
 import { agentEvents } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ExternalHarnessEvent, ExternalHarnessProvider, ExternalHarnessRun, ExternalHarnessSpec } from '@deepseek-ai/dsh-external-harness'
+import type {
+  ExternalHarnessEvent,
+  ExternalHarnessPermissionMode,
+  ExternalHarnessProvider,
+  ExternalHarnessRun,
+  ExternalHarnessSpec,
+} from '@deepseek-ai/dsh-external-harness'
 import { createAssistantMessage, createToolResultMessage, errorChain } from '@deepseek-ai/dsh-llm'
 import type { LlmFailure, MessageId, ToolCallId, UserMessage } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -30,6 +36,7 @@ import type { Session, SessionId, TurnEndReason } from '@deepseek-ai/dsh-session
 // Side-effect type import: declaration-merges `ctx.approval` used by the approval bridge.
 import type {} from '@deepseek-ai/dsh-user-approval'
 import { loggedToolCall } from './exposure.ts'
+import { harnessNoteMessage } from './harness-note.ts'
 import { OperatorStreamAttempt } from './stream.ts'
 import type { McpExposure, McpGrant } from './types.ts'
 
@@ -62,7 +69,15 @@ type Phase =
   }
 
 /** The process-local permission level an operator requests from its provider. */
-export type ExternalHarnessPermissionMode = 'supervised' | 'auto-edit' | 'full'
+export type { ExternalHarnessPermissionMode } from '@deepseek-ai/dsh-external-harness'
+
+/** Where the hosting harness runs from and where its state lives, named in the first-turn note. */
+export interface HarnessLocation {
+  /** The harness install or repository root. */
+  readonly root: string
+  /** The harness state directory (`DSH_HOME`). */
+  readonly home: string
+}
 
 /** Read the cancellation cause a loop-owned turn signal carries, when aborted. */
 function abortedCause(signal: AbortSignal): AgentCancelCause | undefined {
@@ -238,6 +253,7 @@ export class OperatorAgent implements Agent {
    * @param provider - the external harness provider backing this conversation.
    * @param permissionMode - the process-local permission level passed to each run.
    * @param exposure - the tool filter and direct-listing predicate of this agent's MCP grant.
+   * @param location - the harness root and state directory the first-turn note names.
    * @param initial - resumed turn number and recorded native thread id.
    */
   constructor(
@@ -248,6 +264,7 @@ export class OperatorAgent implements Agent {
     private readonly provider: ExternalHarnessProvider,
     private readonly permissionMode: ExternalHarnessPermissionMode,
     private readonly exposure: McpExposure,
+    private readonly location: HarnessLocation,
     initial: OperatorInitialState,
   ) {
     this.dispatch = agentEvents(runtimeCtx, this)
@@ -407,10 +424,14 @@ export class OperatorAgent implements Agent {
     const phase = this.phase
     const { signal } = phase.abort
     signal.throwIfAborted()
-    const messages = this.inbox.claim()
+    const claimed = this.inbox.claim()
     /* v8 ignore next -- a wake always precedes the claim, so the batch is non-empty outside a cancel race. */
-    if (messages.length === 0) return false
+    if (claimed.length === 0) return false
     const turn = phase.lastTurn + 1
+    // A conversation's first native turn opens with the logged harness note, so the harness sees it exactly once.
+    const messages = turn === 1 && this.nativeId === undefined
+      ? [harnessNoteMessage(this.location.root, this.location.home), ...claimed]
+      : claimed
     const step = phase.step + 1
     this.session.append('turn/start', { turn })
     phase.turn = turn

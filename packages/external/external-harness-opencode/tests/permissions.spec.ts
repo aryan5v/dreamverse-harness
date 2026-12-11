@@ -18,7 +18,8 @@ describe('permissionRuleset', () => {
     expect(editIndex).toBeGreaterThan(broadIndex)
   })
 
-  it('allows everything in full mode', () => {
+  it('allows everything in auto and full mode', () => {
+    expect(permissionRuleset('auto')).toEqual([{ permission: '*', pattern: '*', action: 'allow' }])
     expect(permissionRuleset('full')).toEqual([{ permission: '*', pattern: '*', action: 'allow' }])
   })
 })

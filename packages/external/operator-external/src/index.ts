@@ -7,20 +7,25 @@
  * @module @deepseek-ai/dsh-operator-external
  */
 
+import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { AgentFactory } from '@deepseek-ai/dsh-agent'
 import type { ExternalHarnessProvider } from '@deepseek-ai/dsh-external-harness'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { createOperatorFactory } from './lifecycle.ts'
 import type { ExternalHarnessPermissionMode } from './agent.ts'
 import { resolveMcpExposure } from './exposure.ts'
+import { findHarnessRoot } from './harness-note.ts'
 import type { McpToolExposure } from './exposure.ts'
 
-export type { ExternalHarnessPermissionMode } from './agent.ts'
+export type { ExternalHarnessPermissionMode, HarnessLocation } from './agent.ts'
 export { OperatorAgent, OperatorInbox } from './agent.ts'
 export type { OperatorInitialState } from './agent.ts'
 export type { McpExposure, McpGrant, McpHost } from './types.ts'
 export { isExposedTool, resolveMcpExposure } from './exposure.ts'
+export { findHarnessRoot, harnessNoteMessage } from './harness-note.ts'
 export type { McpToolExposure } from './exposure.ts'
 
 /** Plugin name used by Cordis diagnostics and the Loader. */
@@ -34,8 +39,9 @@ export interface Config {
   /**
    * Permission level requested from every provider run this plugin starts:
    * `supervised` asks the conversation's approval service per tool call,
-   * `auto-edit` accepts file edits natively, and `full` bypasses native
-   * permission checks. Mapped by each provider onto its own native mode.
+   * `auto-edit` accepts file edits natively, `auto` runs the harness's own
+   * automatic-review mode with machine-wide access, and `full` bypasses
+   * native permission checks. Mapped by each provider onto its own native mode.
    */
   permissionMode: ExternalHarnessPermissionMode
   /**
@@ -52,24 +58,34 @@ export interface Config {
    * allows (`dv_*` or `skill`).
    */
   directTools: string[]
+  /**
+   * Directory the first-turn note names as the harness install; when unset,
+   * the install or repository root this package runs from.
+   */
+  harnessRoot?: string
 }
 
 /** Validated operator plugin configuration with its deployment defaults. */
-export const Config: z<Config> = z.object({
-  permissionMode: z.union(['supervised', 'auto-edit', 'full'] as const).default('supervised'),
+export const Config: z<Partial<Config>, Config> = z.object({
+  permissionMode: z.union(['supervised', 'auto-edit', 'auto', 'full'] as const).default('auto'),
   toolExposure: z.union(['all', 'deferred'] as const).default('deferred'),
   directTools: z.array(z.string()).default([]),
+  harnessRoot: z.string().min(1),
 })
 
 /**
  * Register one operator per external-harness provider, including providers
  * mounted after this plugin.
  * @param ctx - context carrying the agent and external-harness registries.
- * @param config - the permission level and MCP tool exposure every operator uses.
+ * @param config - the permission level, MCP tool exposure, and harness root every operator uses.
  * @throws Error when `directTools` names a tool the grant filter rejects.
  */
 export function apply(ctx: Context, config: Config): void {
   const exposure = resolveMcpExposure(config.toolExposure, config.directTools)
+  const location = {
+    root: config.harnessRoot ?? findHarnessRoot(dirname(fileURLToPath(import.meta.url))),
+    home: resolveDshHome(),
+  }
   const register = (provider: ExternalHarnessProvider): void => {
     if (ctx.agents.operators().includes(provider.name)) return
     const factory: AgentFactory = createOperatorFactory({
@@ -77,6 +93,7 @@ export function apply(ctx: Context, config: Config): void {
       provider,
       permissionMode: config.permissionMode,
       exposure,
+      location,
     })
     ctx.effect(
       () => ctx.agents.registerOperator(provider.name, factory),

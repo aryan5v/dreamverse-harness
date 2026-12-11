@@ -2,7 +2,9 @@
  * Mapping from the conversation's permission level onto the OpenCode session
  * permission ruleset. OpenCode has no OS sandbox, so the ruleset is the only
  * enforcement point: the last matching rule wins, and every allow is appended
- * after the broad ask/deny so read-only work does not prompt.
+ * after the broad ask/deny so read-only work does not prompt. OpenCode has no
+ * automatic reviewer either, so `auto` uses the most permissive ruleset, the
+ * same as `full`.
  *
  * @module @deepseek-ai/dsh-external-harness-opencode/permissions
  */
@@ -40,6 +42,7 @@ export function permissionRuleset(mode: ExternalHarnessSpec['permissionMode']): 
         { permission: 'edit', pattern: '*', action: 'allow' },
         ...ALWAYS_ALLOWED.map(permission => ({ permission, pattern: '*', action: 'allow' as const })),
       ]
+    case 'auto':
     case 'full':
       return [{ permission: '*', pattern: '*', action: 'allow' }]
   }

@@ -139,6 +139,7 @@ describe('operator cancellation', () => {
     expect(typesOf(handle.agent)).toEqual([
       'turn/start',
       'user/message',
+      'user/message',
       'step/start',
       'tool/call',
       'external-harness/native-session',

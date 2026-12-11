@@ -140,7 +140,8 @@ describe('operator inbox and cancellation edge cases', () => {
     run.finish()
     await handle.agent.whenIdle()
     const messages = eventsOf(handle.agent).filter(event => event.type === 'user/message')
-    expect(messages).toHaveLength(2)
+    // The first turn opens with the operator's harness note.
+    expect(messages).toHaveLength(3)
     await handle.dispose()
   })
 
