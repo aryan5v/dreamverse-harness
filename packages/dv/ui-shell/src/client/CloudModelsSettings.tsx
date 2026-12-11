@@ -16,11 +16,13 @@ import { providerName, type CloudAccount, type CloudMedia, type CloudModel, type
 import { llmRouteLogo } from '@dv/ui-kit/brand-marks.tsx'
 import { llmPickerEnabled, llmPickerKey, readLlmPickerChoices, setLlmPickerModel, subscribeLlmPicker } from '@dv/ui-kit/llm-picker.ts'
 import { useText } from '@dv/ui-kit/locale.ts'
+import { createCodingAgents, type CodingAgents } from '@dv/ui-kit/coding-agents.ts'
 import { loadOperators } from '@dv/ui-kit/operators.ts'
 import { createRegistry, type Registry } from '@dv/ui-kit/registries.ts'
 import type { SubscriptionCard } from '@dv/ui-kit/cloud-subscriptions.ts'
 import { createLlmReadiness, type LlmReadiness } from './llm-readiness.ts'
 import { CloudConnections, type AccountState, type SaveResult } from './cloud-connections.ts'
+import { CodingAgentsList } from './CodingAgents.tsx'
 import { DefaultModels, type DefaultModelsProps } from './DefaultModels.tsx'
 import { MarkTile, TileText } from './mark-tile.tsx'
 import {
@@ -95,18 +97,21 @@ export interface ModelsPageProps extends ModelsHeaderOwnerProps, InjectedProps, 
   source: DefaultModelsProps['source']
   /** The subscription cards plugins registered; absent when none is provided. */
   subscriptions?: Registry<SubscriptionCard>
+  /** The coding agent CLIs on the host. */
+  codingAgents: CodingAgents
 }
 
 /**
- * The Models page content: the default models, the one connections card, and the catalog table the footer draws.
- * @param props - the provider join, the settings forms, and the provider registry.
+ * The Models page content: the default models, the coding agents, and the one connections card.
+ * @param props - the provider join, the settings forms, the provider registry, and the coding agents store.
  * @returns the page content.
  */
-export function ModelsPage({ source, providers, connections, readiness, subscriptions, ...owner }: ModelsPageProps) {
+export function ModelsPage({ source, providers, connections, readiness, subscriptions, codingAgents, ...owner }: ModelsPageProps) {
   const { rows } = owner
   useEffect(() => { readiness.set(new Set(rows.filter(providerUsable).map(row => row.entry.provider))) }, [readiness, rows])
   return <>
-    <DefaultModels source={source} providers={providers} />
+    <DefaultModels source={source} providers={providers} codingAgents={codingAgents} />
+    <CodingAgentsList agents={codingAgents} />
     <Connections providers={providers} connections={connections} page={owner}
       {...subscriptions === undefined ? {} : { subscriptions }} />
   </>
@@ -121,6 +126,7 @@ export function applyCloudModelsSettings(ctx: Context): void {
   const connections = new CloudConnections()
   const subscriptions = createRegistry<SubscriptionCard>(entry => [entry.id], entry => entry.name)
   const readiness = createLlmReadiness()
+  const codingAgents = createCodingAgents()
   ctx.effect(() => () => { connections.dispose() }, 'ui-shell: cloud connections')
   ctx.reflect.provide('dvCloudModels', providers)
   ctx.reflect.provide('dvSubscriptions', subscriptions)
@@ -142,7 +148,7 @@ export function applyCloudModelsSettings(ctx: Context): void {
     }
     scope.effect(() => scope.slots.inject('settings.models.header', () => scope.slots.register({
       name: 'settings.models.header',
-      inject: () => ({ source: defaults, providers, connections, readiness, subscriptions }),
+      inject: () => ({ source: defaults, providers, connections, readiness, subscriptions, codingAgents }),
     }, ModelsPage)), 'ui-shell: models page')
     scope.effect(() => scope.slots.inject('settings.models.footer', () => scope.slots.register({
       name: 'settings.models.footer', id: 'dv-cloud-models',
@@ -408,8 +414,8 @@ export function Connections({ providers: registry, connections, page, subscripti
                         placeholder={text('搜索提供商', 'Search providers')} value={picking}
                         onChange={(event) => { setPicking(event.target.value) }} />
                     </label>
-                    <SubscriptionTiles entries={offeredSubscriptions} onPick={(id) => { setDrawer({ kind: 'subscription', id }) }} />
                     <div className={css.addGrid}>
+                      <SubscriptionTiles entries={offeredSubscriptions} onPick={(id) => { setDrawer({ kind: 'subscription', id }) }} />
                       {offeredGeneration.map(({ provider }) => <button key={provider.id} type="button" className={css.addTile}
                         onClick={() => { setDrawer({ kind: 'generation', id: provider.id }) }}>
                         <ProviderMark provider={provider} />

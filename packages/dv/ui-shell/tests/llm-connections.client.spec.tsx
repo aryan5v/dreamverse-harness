@@ -14,6 +14,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-settings-models/client', () => ({
   CustomProviderCard: ({ onClose }: { onClose: () => void }) => <div data-testid="custom"><button type="button" onClick={onClose}>Done custom</button></div>,
 }))
 
+import { agentsStore } from './coding-agents-support.client.ts'
 const { ModelsPage, Connections, applyCloudModelsSettings } = await import('../src/client/CloudModelsSettings.tsx')
 const { CloudConnections } = await import('../src/client/cloud-connections.ts')
 const { createLlmReadiness } = await import('../src/client/llm-readiness.ts')
@@ -134,6 +135,7 @@ it('draws the default models above the connections', () => {
   const connections = new CloudConnections()
   const form = { getSnapshot: () => LOADING, subscribe: () => () => {} }
   render(createElement(ModelsPage, {
+    codingAgents: agentsStore().store,
     ...(page(async () => undefined) as Record<string, unknown>), providers, connections, readiness: createLlmReadiness(),
     source: {
       llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),
@@ -173,6 +175,7 @@ it('publishes the usable LLM providers of the Models page for the model table', 
   const readiness = createLlmReadiness()
   const form = { getSnapshot: () => LOADING, subscribe: () => () => {} }
   render(createElement(ModelsPage, {
+    codingAgents: agentsStore().store,
     ...(page(async () => undefined) as Record<string, unknown>), providers, connections, readiness,
     source: {
       llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),

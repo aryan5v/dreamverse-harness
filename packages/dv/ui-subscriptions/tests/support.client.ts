@@ -4,10 +4,9 @@ import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-
 import type { PiAiRoutes, RouteView, SubscriptionHost } from '../src/client/host.ts'
 import type { AuthorizationRemote, SignInFrame } from '../src/client/sign-in.ts'
 
-/** A host that keeps routes and credentials in memory and logs each write in order. */
-export function fakeHost(initial: { routes?: Record<string, RouteView>; credentials?: string[]; failStore?: boolean } = {}) {
+/** A host that keeps routes in memory and logs each write in order. */
+export function fakeHost(initial: { routes?: Record<string, RouteView> } = {}) {
   const routes = new Map(Object.entries(initial.routes ?? {}))
-  const credentials = new Set(initial.credentials ?? [])
   const log: string[] = []
   const host: SubscriptionHost = {
     route: async provider => routes.get(provider) ?? null,
@@ -16,15 +15,8 @@ export function fakeHost(initial: { routes?: Record<string, RouteView>; credenti
       routes.set(provider, { apiKeyEnv: profile['apiKeyEnv'], displayName: profile['displayName'] })
     },
     async unsetRoute(provider) { log.push(`unset ${provider}`); routes.delete(provider) },
-    configured: async ref => credentials.has(ref),
-    async store(ref, value) {
-      if (initial.failStore === true) throw new Error('Could not store the credential.')
-      log.push(`store ${ref} ${value}`)
-      credentials.add(ref)
-    },
-    async remove(ref) { log.push(`remove ${ref}`); credentials.delete(ref) },
   }
-  return { host, routes, credentials, log }
+  return { host, routes, log }
 }
 
 /** A config form with a settable snapshot and a recorded mutate. */

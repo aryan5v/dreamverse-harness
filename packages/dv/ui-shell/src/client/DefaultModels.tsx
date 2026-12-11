@@ -6,10 +6,12 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { providerName as nameOfProvider, type CloudMedia, type CloudModelSettings } from '@dv/ui-kit/cloud-model-settings.ts'
 import { useText, type PickText } from '@dv/ui-kit/locale.ts'
 import { llmRouteLogo, operatorLogo, type BrandLogo } from '@dv/ui-kit/brand-marks.tsx'
+import { agentReady, type CodingAgent, type CodingAgents } from '@dv/ui-kit/coding-agents.ts'
 import { DREAMVERSE_NAME, DREAMVERSE_OPERATOR, operatorForNewConversation, type OperatorInfo } from '@dv/ui-kit/operators.ts'
 import type { Registry } from '@dv/ui-kit/registries.ts'
 import type { WireModelEntry } from '@dv/ui-kit/types.ts'
 import css from './CloudModelsSettings.module.css'
+import { useCodingAgents } from './CodingAgents.tsx'
 import { MarkTile, MenuMark } from './mark-tile.tsx'
 
 type Choice = { provider: string; model: string }
@@ -30,6 +32,8 @@ export interface DefaultModelsProps {
     mediaCatalog(this: void, signal: AbortSignal): Promise<WireModelEntry[]>
   }
   providers: Registry<CloudModelSettings>
+  /** The coding agent CLIs on the host, whose status the operator menu shows. */
+  codingAgents: CodingAgents
 }
 
 const choiceId = ({ provider, model }: Choice): string => JSON.stringify([provider, model])
@@ -39,15 +43,17 @@ function useForm<T>(form: ConfigForm<T>) {
 }
 
 /**
- * What an operator runs on, for its menu row.
- * @param operator - the operator.
+ * What an operator runs on, for its menu row: the coding agent's status when the operator runs a CLI.
+ * @param agent - the operator's coding agent, when the host reports one.
  * @param text - the interface language's string picker.
  * @returns the short note after the operator's name.
  */
-function operatorNote(operator: OperatorInfo, text: PickText): string {
-  return operator.id === 'claude-code'
-    ? text('使用你的 Claude Code 登录或 Claude 订阅卡', 'uses your Claude Code login or the Claude subscription card')
-    : text('使用自己的智能体循环和模型', 'uses its own agent loop and model')
+function operatorNote(agent: CodingAgent | undefined, text: PickText): string {
+  if (agent === undefined) return text('使用自己的智能体循环和模型', 'uses its own agent loop and model')
+  if (!agent.installed) return text('未安装', 'not installed')
+  if (!agent.signedIn) return text(`未登录 · 运行 ${agent.loginCommand}`, `signed out · run ${agent.loginCommand}`)
+  return agent.plan === undefined ? text('使用它自己的登录', 'uses its own sign-in')
+    : text(`使用它自己的登录 · ${agent.plan}`, `uses its own sign-in · ${agent.plan}`)
 }
 
 /** The side of the mark tile in a picker button, in pixels. */
@@ -105,8 +111,11 @@ function ModelRow({ title, help, value, items, selectedId, disabled, onSelect, o
  * @param props - the settings forms, catalogs, and provider registry.
  * @returns the default models section.
  */
-export function DefaultModels({ source, providers: registry }: DefaultModelsProps) {
+export function DefaultModels({ source, providers: registry, codingAgents }: DefaultModelsProps) {
   const text = useText()
+  const agentSnapshot = useCodingAgents(codingAgents)
+  const agentOf = (id: string): CodingAgent | undefined =>
+    agentSnapshot.status === 'ready' ? agentSnapshot.agents.find(agent => agent.id === id) : undefined
   const llm = useForm(source.llmForm)
   const media = useForm(source.mediaForm)
   const providers = useSyncExternalStore(listener => registry.subscribe(listener), () => registry.getSnapshot())
@@ -174,6 +183,10 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
   const defaults = media.value?.defaults ?? {}
   const operatorId = operatorForNewConversation(media.value?.operator, operators) ?? DREAMVERSE_OPERATOR
   const operatorName = operators.find(operator => operator.id === operatorId)?.displayName ?? DREAMVERSE_NAME
+  const savedAgent = agentOf(operatorId)
+  const writeOperator = (id: string): void => {
+    void write(source.mediaForm as ConfigForm<never>, [{ op: 'set', path: ['operator'], value: id }], media.revision)
+  }
   const operatorMark = (id: string, name: string) => <MarkTile logo={operatorLogo(id)} name={name} size={PICKER_MARK_SIZE} />
   const operatorMenuMark = (id: string, name: string) => <MenuMark logo={operatorLogo(id)} name={name} />
   const rows: { media: CloudMedia; title: string; help: string }[] = [
@@ -195,20 +208,25 @@ export function DefaultModels({ source, providers: registry }: DefaultModelsProp
       {operators.length === 0 ? null : <ModelRow title={text('对话运行于', 'Run conversations with')}
         help={text('新对话使用它。DreamVerse 使用下方的导演 LLM；其他工具自己选择模型。',
           'New conversations run on this. DreamVerse uses the director LLM below; an outside harness picks its own model.')}
+        {...savedAgent === undefined || agentReady(savedAgent) ? {} : { warning: {
+          message: text(`${operatorName}${operatorNote(savedAgent, text)}，新对话无法开始。`,
+            `${operatorName} is ${operatorNote(savedAgent, text)}, so new conversations cannot start.`),
+          action: text('改用 DreamVerse', 'Use DreamVerse'), onAction: () => { writeOperator(DREAMVERSE_OPERATOR) } } }}
         value={{ label: operatorName, icon: operatorMark(operatorId, operatorName) }}
         items={[
           { id: DREAMVERSE_OPERATOR, label: <TwoLineLabel name={DREAMVERSE_NAME} note={text('使用下方所选的 LLM', 'uses the LLM chosen below')} />,
             icon: operatorMenuMark(DREAMVERSE_OPERATOR, DREAMVERSE_NAME) },
-          ...operators.map(operator => ({ id: operator.id,
-            label: <TwoLineLabel name={operator.displayName} note={operatorNote(operator, text)} />,
-            icon: operatorMenuMark(operator.id, operator.displayName) })),
+          ...operators.map((operator) => {
+            const agent = agentOf(operator.id)
+            return { id: operator.id, disabled: agent !== undefined && !agentReady(agent) && operator.id !== operatorId,
+              label: <TwoLineLabel name={operator.displayName} note={operatorNote(agent, text)} />,
+              icon: operatorMenuMark(operator.id, operator.displayName) }
+          }),
         ]}
         selectedId={operatorId}
         disabled={media.status !== 'ready' || !media.writable}
         onOpen={refresh}
-        onSelect={(id) => {
-          void write(source.mediaForm as ConfigForm<never>, [{ op: 'set', path: ['operator'], value: id }], media.revision)
-        }} />}
+        onSelect={writeOperator} />}
       <ModelRow title={text('导演 LLM', 'Director LLM')}
         help={text('规划镜头并调用生成模型的语言模型。', 'The language model that plans shots and runs the generation models.')}
         value={llmValue === null ? { label: text('未设置', 'Not set') }

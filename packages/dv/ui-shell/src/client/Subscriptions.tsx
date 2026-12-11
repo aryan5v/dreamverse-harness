@@ -1,4 +1,4 @@
-/** Subscription cards on the Models page: the status hook, the connection rows, the add-drawer tiles, and the connect panel. */
+/** Sign-in cards on the Models page: the status hook, the connection rows, the add-drawer tiles, and the connect panel. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SubscriptionCard, SubscriptionStatus } from '@dv/ui-kit/cloud-subscriptions.ts'
@@ -108,7 +108,7 @@ function SubscriptionRow({ card, status, onManage, onChanged }: {
       </span>
       <span className={css.rowMeta}>
         <span className={css.metaLabel}>{text('类型', 'Serves')}</span>
-        <span>{text('订阅 · 语言模型', 'Subscription · LLM')}</span>
+        <span>{text('语言模型', 'LLM')}</span>
       </span>
       <span className={css.rowActions}>
         {status.state === 'attention' ? <button type="button" className={css.chip}
@@ -143,23 +143,18 @@ export const countConnected = (entries: readonly SubscriptionEntry[]): number =>
   entries.filter(({ status }) => status?.state === 'connected').length
 
 /**
- * The "Subscriptions" group of the add drawer.
+ * The add-drawer tiles of the sign-in cards, drawn among the LLM providers of the drawer's grid.
  * @param props - the cards that match the drawer's filters and the tile handler.
- * @returns the group, or nothing while no card matches.
+ * @returns the tiles, or nothing while no card matches.
  */
 export function SubscriptionTiles({ entries, onPick }: { entries: readonly SubscriptionEntry[]; onPick: (id: string) => void }) {
   const text = useText()
-  if (entries.length === 0) return null
   return <>
-    <h4 className={css.groupLabel}>{text('订阅', 'Subscriptions')}</h4>
-    <div className={css.addGrid}>
-      {entries.map(({ card, status }) => <button key={card.id} type="button" className={css.addTile}
-        onClick={() => { onPick(card.id) }}>
-        <Mark card={card} />
-        <TileText name={card.name} detail={card.description(text)} connected={status?.state === 'connected'} />
-      </button>)}
-    </div>
-    <h4 className={css.groupLabel}>{text('API 提供商', 'API providers')}</h4>
+    {entries.map(({ card, status }) => <button key={card.id} type="button" className={css.addTile}
+      onClick={() => { onPick(card.id) }}>
+      <Mark card={card} />
+      <TileText name={card.name} detail={card.description(text)} connected={status?.state === 'connected'} />
+    </button>)}
   </>
 }
 

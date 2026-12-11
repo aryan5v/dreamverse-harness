@@ -7,6 +7,8 @@ import type { CloudModelSettings } from '@dv/ui-kit/cloud-model-settings.ts'
 import { createRegistry } from '@dv/ui-kit/registries.ts'
 import type { WireModelEntry } from '@dv/ui-kit/types.ts'
 import { DefaultModels, type DefaultModelsProps } from '../src/client/DefaultModels.tsx'
+import type { CodingAgent } from '@dv/ui-kit/coding-agents.ts'
+import { CLAUDE_AGENT, CODEX_AGENT, OPENCODE_AGENT, agentsStore } from './coding-agents-support.client.ts'
 
 beforeEach(() => { document.documentElement.lang = 'en' })
 afterEach(cleanup)
@@ -21,7 +23,7 @@ const entry = (provider: string, model: string, display: string): WireModelEntry
   ({ modality: 'video', task: 't2v', provider, model, description: model, display_name: display, schema: {} })
 
 function setup(defaults: Record<string, { provider: string; model: string }>, entries: WireModelEntry[] | Error,
-  operator?: { saved?: string; offered?: readonly { id: string; displayName: string }[] | Error }) {
+  operator?: { saved?: string; offered?: readonly { id: string; displayName: string }[] | Error }, agents: readonly CodingAgent[] = []) {
   const providers = createRegistry<CloudModelSettings>(p => [p.id], p => p.name)
   providers.register({ id: 'reactor', name: 'Reactor', logo: () => null } as never)
   const mediaForm = form({ defaults, ...operator?.saved === undefined ? {} : { operator: operator.saved } })
@@ -35,7 +37,7 @@ function setup(defaults: Record<string, { provider: string; model: string }>, en
       return operator?.offered ?? []
     }),
   }
-  render(<DefaultModels source={source} providers={providers} />)
+  render(<DefaultModels source={source} providers={providers} codingAgents={agentsStore(agents).store} />)
   return { mediaForm, llmForm, source }
 }
 
@@ -108,7 +110,7 @@ it('offers DreamVerse and each operator the host reports, and saves the choice',
   fireEvent.click(row)
   const menu = screen.getByRole('menu')
   expect(within(menu).getByRole('menuitem', { name: /^DreamVerse · uses the LLM chosen below/ })).toBeTruthy()
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Claude Code · uses your Claude Code login or the Claude subscription card' }))
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Claude Code · uses its own agent loop and model' }))
   await waitFor(() => { expect(mediaForm.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['operator'], value: 'claude-code' }], 3) })
 })
 
@@ -136,7 +138,7 @@ it('draws brand marks for known routes and operators, and checks the saved choic
     mediaCatalog: vi.fn(async () => []),
     operators: vi.fn(async () => [claude, { id: 'codex', displayName: 'Codex' }]),
   }
-  render(<DefaultModels source={source} providers={providers} />)
+  render(<DefaultModels source={source} providers={providers} codingAgents={agentsStore().store} />)
   const director = await screen.findByRole('button', { name: 'Director LLM' })
   await waitFor(() => { expect(director.querySelector('svg[data-brand="anthropic"]')).not.toBeNull() })
   expect(director.querySelector('[title="Sonnet"]')).not.toBeNull()
@@ -160,10 +162,48 @@ it('keeps the saved director LLM without a catalog, and closes a menu on Escape'
     llmForm: form({ provider: 'deepseek', model: 'chat' }), mediaForm: form({ defaults: {} }),
     llmCatalog: vi.fn(async () => { throw new Error('offline') }), mediaCatalog: vi.fn(async () => []), operators: vi.fn(async () => []),
   }
-  render(<DefaultModels source={source} providers={providers} />)
+  render(<DefaultModels source={source} providers={providers} codingAgents={agentsStore().store} />)
   await waitFor(() => { expect(source.llmCatalog).toHaveBeenCalled() })
   expect(screen.getByRole('button', { name: 'Director LLM' }).textContent).toBe('Dchat')
   fireEvent.click(screen.getByRole('button', { name: 'Video model' }))
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   await waitFor(() => { expect(screen.queryByRole('menu')).toBeNull() })
+})
+
+it('shows each coding agent\'s status in the operator menu and disables one that cannot run', async () => {
+  const offered = [
+    { id: 'claude-code', displayName: 'Claude Code' }, { id: 'codex', displayName: 'Codex' },
+    { id: 'opencode', displayName: 'OpenCode' }, { id: 'other', displayName: 'Other' },
+  ]
+  setup({}, [], { offered }, [{ ...CLAUDE_AGENT, plan: undefined } as never, CODEX_AGENT, OPENCODE_AGENT])
+  const row = await screen.findByRole('button', { name: 'Run conversations with' })
+  await waitFor(() => { expect(row.textContent).toBe('DDreamVerse') })
+  fireEvent.click(row)
+  const menu = screen.getByRole('menu')
+  await waitFor(() => { expect(within(menu).getByRole('menuitem', { name: 'Codex · signed out · run codex login' })).toBeTruthy() })
+  expect(within(menu).getByRole('menuitem', { name: 'Claude Code · uses its own sign-in' }).hasAttribute('disabled')).toBe(false)
+  expect(within(menu).getByRole('menuitem', { name: 'Codex · signed out · run codex login' }).hasAttribute('disabled')).toBe(true)
+  expect(within(menu).getByRole('menuitem', { name: 'OpenCode · not installed' }).hasAttribute('disabled')).toBe(true)
+  expect(within(menu).getByRole('menuitem', { name: 'Other · uses its own agent loop and model' })).toBeTruthy()
+})
+
+it('names the plan of a signed-in agent and warns when the saved agent cannot run', async () => {
+  const { mediaForm } = setup({}, [], { saved: 'codex', offered: [{ id: 'claude-code', displayName: 'Claude Code' }, { id: 'codex', displayName: 'Codex' }] },
+    [CLAUDE_AGENT, CODEX_AGENT])
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('Codex is signed out · run codex login, so new conversations cannot start.')
+  fireEvent.click(screen.getByRole('button', { name: 'Run conversations with' }))
+  const menu = screen.getByRole('menu')
+  expect(within(menu).getByRole('menuitem', { name: 'Claude Code · uses its own sign-in · Max' })).toBeTruthy()
+  // The saved choice stays selectable so the menu still checks it.
+  expect(within(menu).getByRole('menuitem', { name: 'Codex · signed out · run codex login' }).hasAttribute('disabled')).toBe(false)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(within(alert).getByRole('button', { name: 'Use DreamVerse' }))
+  await waitFor(() => { expect(mediaForm.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['operator'], value: 'dreamverse' }], 3) })
+})
+
+it('writes the operator warning in Chinese', async () => {
+  document.documentElement.lang = 'zh-CN'
+  setup({}, [], { saved: 'opencode', offered: [{ id: 'opencode', displayName: 'OpenCode' }] }, [OPENCODE_AGENT])
+  expect((await screen.findByRole('alert')).textContent).toContain('OpenCode未安装，新对话无法开始。')
 })

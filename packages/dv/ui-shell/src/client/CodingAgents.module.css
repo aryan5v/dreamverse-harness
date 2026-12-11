@@ -1,0 +1,48 @@
+/* The coding agents rows reuse the Models page row; these rules add the version, the command, and the update output. */
+
+.version {
+  margin-left: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: var(--dsw-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 16px 12px 62px;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 420px;
+  padding: 4px 4px 4px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.command code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--dsw-font-mono);
+  font-size: 12px;
+  user-select: all;
+}
+
+.output {
+  max-height: 160px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-family: var(--dsw-font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+}

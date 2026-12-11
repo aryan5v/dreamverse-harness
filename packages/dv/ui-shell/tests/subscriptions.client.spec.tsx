@@ -14,6 +14,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-settings-models/client', () => ({
   CustomProviderCard: () => <div data-testid="custom" />,
 }))
 
+import { agentsStore } from './coding-agents-support.client.ts'
 const { Connections, ModelsPage } = await import('../src/client/CloudModelsSettings.tsx')
 const { CloudConnections } = await import('../src/client/cloud-connections.ts')
 const { createLlmReadiness } = await import('../src/client/llm-readiness.ts')
@@ -62,7 +63,7 @@ it('lists a connected subscription as one row, with its account label, and hides
   const { connections } = setup([claude], [row('anthropic', 'anthropic', true), row('deepseek', 'DeepSeek', true)])
   expect(await screen.findByText('Connected')).toBeTruthy()
   expect(screen.getByText('· Work')).toBeTruthy()
-  expect(screen.getByText('Subscription · LLM')).toBeTruthy()
+  expect(screen.getAllByText('LLM').length).toBeGreaterThan(0)
   expect(screen.queryByRole('button', { name: 'Manage anthropic' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Manage DeepSeek' })).toBeTruthy()
   expect(screen.getByText('2 connected')).toBeTruthy()
@@ -76,14 +77,14 @@ it('keeps a route that an API key serves while its subscription card is not conn
   expect(screen.getByRole('button', { name: 'Manage anthropic' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Add a connection' }))
   const drawer = screen.getByRole('dialog', { name: 'Add a connection' })
-  expect(within(drawer).getByRole('heading', { name: 'Subscriptions' })).toBeTruthy()
-  expect(within(drawer).getByRole('heading', { name: 'API providers' })).toBeTruthy()
+  // A sign-in card is one tile among the LLM providers, with no section of its own.
+  expect(within(drawer).queryAllByRole('heading', { level: 4 })).toEqual([])
   expect(within(drawer).getByText('Anthropic')).toBeTruthy()
   expect(within(drawer).getAllByText('Claude')).toHaveLength(1)
   connections.dispose()
 })
 
-it('offers each subscription as a tile above the API providers and hides an unconfigured route of the same provider', async () => {
+it('offers each sign-in card as a provider tile and hides an unconfigured route of the same provider', async () => {
   const claude = card({ id: 'claude', name: 'Claude', routes: ['anthropic'], status: { state: 'connected' } })
   const opencode = card({ id: 'opencode-go', name: 'OpenCode Go', routes: ['opencode-go'], status: { state: 'missing' } })
   const { connections } = setup([claude, opencode], [row('anthropic', 'anthropic', true), row('opencode-go', 'opencode-go', false), row('deepseek', 'DeepSeek', false)])
@@ -95,8 +96,8 @@ it('offers each subscription as a tile above the API providers and hides an unco
   expect(within(drawer).queryByText('Anthropic')).toBeNull()
   expect(within(drawer).queryByText('Opencode Go')).toBeNull()
   expect(within(drawer).getByText('DeepSeek')).toBeTruthy()
-  const headings = within(drawer).getAllByRole('heading', { level: 4 }).map(h => h.textContent)
-  expect(headings).toEqual(['Subscriptions', 'API providers'])
+  const grid = within(drawer).getByText('Use Claude').closest('button')?.parentElement
+  expect(grid?.contains(within(drawer).getByText('DeepSeek'))).toBe(true)
   fireEvent.click(within(drawer).getByRole('button', { name: 'Video' }))
   expect(within(drawer).queryByText('Use Claude')).toBeNull()
   fireEvent.click(within(drawer).getByRole('button', { name: 'LLM' }))
@@ -161,7 +162,7 @@ it('renders Chinese copy and answers whether a card claims a route', async () =>
   const claude = card({ id: 'claude', name: 'Claude', routes: ['anthropic'], status: { state: 'connected' } })
   const { connections } = setup([claude])
   expect(await screen.findByRole('button', { name: '断开 Claude' })).toBeTruthy()
-  expect(screen.getByText('订阅 · 语言模型')).toBeTruthy()
+  expect(screen.getAllByText('语言模型').length).toBeGreaterThan(0)
   const entries = [{ card: claude, status: { state: 'missing' } as SubscriptionStatus }, { card: claude, status: undefined }]
   expect(claimsRoute(entries, 'anthropic', true)).toBe(true)
   expect(claimsRoute(entries, 'anthropic', false)).toBe(false)
@@ -188,6 +189,7 @@ it('draws the subscription rows on the Models page when the page is given the re
   const form = { getSnapshot: () => loading, subscribe: () => () => {} }
   const owner = { rows: NO_ROWS, namespaces: new Map(), writable: true, operations: {}, remove: async () => undefined, schema: {}, status: 'ready', t: (key: string) => key }
   render(createElement(ModelsPage, {
+    codingAgents: agentsStore().store,
     ...owner, providers, connections, readiness: createLlmReadiness(), subscriptions,
     source: {
       llmForm: form, mediaForm: form, llmCatalog: async () => ({ groups: [], routableProviders: [] }),

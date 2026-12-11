@@ -1,2 +1,2 @@
-/** The subscription cards are contributed by the browser entry; tokens and sign-in stay on the harness host. */
+/** The ChatGPT sign-in card is contributed by the browser entry; the sign-in stays on the harness host. */
 export function apply(): void {}

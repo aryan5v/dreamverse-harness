@@ -1,7 +1,6 @@
 /**
- * The host operations the subscription cards share: reading and writing one `llm-pi-ai` route through the revisioned
- * settings form, and storing the credential the route names through the credential service. Secrets only travel to
- * `credentials.set`; nothing here returns one.
+ * The host operations of the ChatGPT sign-in card: reading and writing one `llm-pi-ai` route through the revisioned
+ * settings form.
  *
  * @module @dv/ui-subscriptions/host
  */
@@ -18,7 +17,7 @@ export interface RouteView {
   displayName: string | undefined
 }
 
-/** The operations a card performs against the host. */
+/** The operations the card performs against the host. */
 export interface SubscriptionHost {
   /**
    * Read one route once the settings have loaded.
@@ -40,31 +39,6 @@ export interface SubscriptionHost {
    * @throws when the settings are unavailable or changed elsewhere.
    */
   unsetRoute(provider: string): Promise<void>
-  /**
-   * Whether a credential reference resolves to a value now.
-   * @param ref - the reference name.
-   */
-  configured(ref: string): Promise<boolean>
-  /**
-   * Store a credential value.
-   * @param ref - the reference name.
-   * @param value - the secret.
-   * @throws when the host refuses the write.
-   */
-  store(ref: string, value: string): Promise<void>
-  /**
-   * Delete a credential reference.
-   * @param ref - the reference name.
-   * @throws when the host refuses the write.
-   */
-  remove(ref: string): Promise<void>
-}
-
-/** The remote credential methods the host binds. */
-export interface CredentialRemote {
-  describe(refs: string[]): Promise<{ ok: true; value: Record<string, { configured: boolean } | undefined> } | { ok: false }>
-  set(ref: string, value: string): Promise<{ ok: boolean }>
-  unset(ref: string): Promise<{ ok: boolean }>
 }
 
 type RoutesSnapshot = ConfigFormSnapshot<PiAiRoutes>
@@ -93,12 +67,11 @@ function settled(form: ConfigForm<PiAiRoutes>, signal: AbortSignal): Promise<Rou
 }
 
 /**
- * Bind the card operations to the host services.
+ * Bind the card operations to the settings form.
  * @param form - the `llm-pi-ai` settings form.
- * @param credentials - the remote credential methods.
  * @returns the operations.
  */
-export function createSubscriptionHost(form: ConfigForm<PiAiRoutes>, credentials: CredentialRemote): SubscriptionHost {
+export function createSubscriptionHost(form: ConfigForm<PiAiRoutes>): SubscriptionHost {
   const write = async (op: Parameters<ConfigForm<PiAiRoutes>['mutate']>[0]): Promise<void> => {
     const state = form.getSnapshot()
     if (state.status !== 'ready' || !state.writable) throw new Error('Model settings are unavailable.')
@@ -116,15 +89,5 @@ export function createSubscriptionHost(form: ConfigForm<PiAiRoutes>, credentials
     },
     setRoute: (provider, profile) => write([{ op: 'set', path: ['providers', provider], value: { ...profile } }]),
     unsetRoute: provider => write([{ op: 'unset', path: ['providers', provider] }]),
-    async configured(ref) {
-      const response = await credentials.describe([ref])
-      return response.ok && response.value[ref]?.configured === true
-    },
-    async store(ref, value) {
-      if (!(await credentials.set(ref, value)).ok) throw new Error('Could not store the credential.')
-    },
-    async remove(ref) {
-      if (!(await credentials.unset(ref)).ok) throw new Error('Could not remove the credential.')
-    },
   }
 }
