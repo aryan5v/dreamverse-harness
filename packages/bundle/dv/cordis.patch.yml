@@ -360,10 +360,9 @@
 
 # Bring your harness: external agent harnesses (Claude Code, OpenCode, Codex) can run a conversation as its operator.
 # mcp-host serves the conversation's dv_* tools to the harness over loopback MCP with a per-conversation token;
-# operator-external registers one operator per harness provider. Claude Code authenticates with the ANTHROPIC_OAUTH_TOKEN
-# credential (the Claude subscription card) or, when it is unset, the user's own Claude Code login. OpenCode spawns an
-# owned `opencode serve` and uses the user's own `opencode auth login` or the OPENCODE_API_KEY credential. Codex reuses
-# the user's own Codex login or its configured CODEX_HOME.
+# operator-external registers one operator per harness provider and serves the Models page's coding-agent status and
+# update routes. Each provider runs the CLI installed on this computer on the CLI's own login, in the operator's default
+# `auto` permission level (the CLI's own automatic mode with access to the whole machine).
 - insert:
     - id: mcp-host
       name: '@deepseek-ai/dsh-mcp-host'

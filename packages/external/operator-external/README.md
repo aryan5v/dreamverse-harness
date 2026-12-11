@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers one conversation operator per `ctx.externalHarness` provider. A Session whose durable `agentPreset` is `operator:<provider>` runs each turn on that harness: the operator opens `turn/start`, `user/message`, and `step/start`, starts one provider run with the Session's cwd, MCP grant, and stored native id, maps the normalized events onto `agent/assistant-stream`, `assistant/message`, `tool/call`, and `tool/result`, bridges approvals through `ctx.approval`, and closes `step/end` and `turn/end` with an explicit reason. Every chat-visible fact is a Session event. By default the MCP grant defers every tool outside the configured `directTools`, so the harness pays for only those definitions on each request.
+Registers one conversation operator per `ctx.externalHarness` provider. A Session whose durable `agentPreset` is `operator:<provider>` runs each turn on that harness: the operator opens `turn/start`, `user/message`, and `step/start`, starts one provider run with the Session's cwd, MCP grant, and stored native id, maps the normalized events onto `agent/assistant-stream`, `assistant/message`, `tool/call`, and `tool/result`, bridges approvals through `ctx.approval`, and closes `step/end` and `turn/end` with an explicit reason. Every chat-visible fact is a Session event. Runs default to the harness's own automatic mode (`auto`); the MCP grant defers every tool outside `directTools`, so the harness pays for only those definitions on each request.
 
 ## Table of Contents
 
@@ -17,6 +17,7 @@ Registers one conversation operator per `ctx.externalHarness` provider. A Sessio
 - [Turn mapping](#turn-mapping)
 - [Approvals](#approvals)
 - [MCP grant](#mcp-grant)
+- [Coding-agent CLI routes](#cli-routes)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -32,7 +33,7 @@ Mount the plugin after the external-harness service and any provider:
 import OperatorExternal from '@deepseek-ai/dsh-operator-external'
 
 await ctx.plugin(OperatorExternal, {
-  permissionMode: 'supervised',
+  permissionMode: 'auto',
   toolExposure: 'deferred',
   directTools: ['skill', 'dv_proj_state', 'dv_shot_render'],
 })
@@ -40,9 +41,10 @@ await ctx.plugin(OperatorExternal, {
 
 | Field | Default | Meaning |
 |---|---|---|
-| `permissionMode` | `supervised` | Permission level passed to every provider run; see [Approvals](#approvals) |
+| `permissionMode` | `auto` | Permission level passed to every provider run (`supervised`, `auto-edit`, `auto`, `full`); see [Approvals](#approvals) |
 | `toolExposure` | `deferred` | `all` lists every tool the grant allows; `deferred` lists `directTools` plus the MCP host's `find_tools` and `call_tool` |
 | `directTools` | `[]` | Tool names listed with full definitions under `deferred`; ignored under `all` |
+| `harnessRoot` | detected | Directory the first-turn note names as the harness install; when unset, the directory above this package's first `node_modules` segment, else the nearest ancestor holding `pnpm-workspace.yaml` |
 
 A `directTools` entry outside the grant filter (`dv_*` or `skill`) fails the plugin load with an error that names it. A name the conversation does not register is not listed.
 
@@ -66,6 +68,8 @@ Cancellation aborts the turn signal, waits for the harness's `turn-started` sign
 <a id="approvals"></a>
 ## Approvals
 
+`auto` (the default) selects each harness's own automatic mode with machine-wide access: Claude Code's `auto` classifier mode, Codex's automatic reviewer, and OpenCode's allow-all ruleset; no request reaches the conversation. `full` bypasses native checks and is never the default.
+
 In `supervised` mode the operator's `approve` bridge calls `ctx.approval.request({ agent, toolName, reason, signal })`. `allowed-once` maps to `allow`; every other outcome maps to `deny`. When no approval service is mounted, the bridge denies without prompting. The approval audit pair is therefore enclosed by the operator's open turn.
 
 <a id="mcp-grant"></a>
@@ -85,10 +89,22 @@ A provider sets `mcpTool` on a `tool-call` event that targets the grant's server
 
 For `call_tool`, the recorded `tool/call` names the tool in the call's `name` and records its `arguments` (an empty object when absent). A `call_tool` input without a string `name` and a `find_tools` call are recorded under the gateway name. The harness's own name stays in the result's `meta.harnessTool`.
 
+<a id="cli-routes"></a>
+## Coding-agent CLI routes
+
+When the host mounts `ctx.connection`, the plugin registers two authenticated Fetch routes over the providers that declare a `cli`:
+
+| Route | Behavior |
+|---|---|
+| `GET /api/external-harness/clis` | `{ data: [{ id, displayName, installed, path?, version?, signedIn, plan?, loginCommand, updateCommand }] }` from each provider's cached status; `?refresh=1` probes again |
+| `POST /api/external-harness/clis/update` | Body `{ "id": "<provider>" }`; runs that provider's fixed update command and answers `{ data: { ok, output, agent } }`. Concurrent requests for one provider share one run; any other body answers 400 |
+
+No route accepts command text. A failed probe or update answers 500 with one fixed sentence and logs the cause on the host.
+
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the ordinary Session events it appends, which the existing conversation surfaces render. The harness model sees the MCP grant's tool listing; `toolExposure` and `directTools` choose how many tool definitions that listing carries on every harness request ([MCP grant](#mcp-grant)).
+Indirectly, through the ordinary Session events it appends, which the existing conversation surfaces render. The first turn of a conversation without a native thread opens with one `user/message` whose source is `{ kind: 'operator-external', form: 'instructions' }` and whose text is: `The app hosting this conversation runs from <root>, and its state and logs are in <DSH_HOME> (DSH_HOME). You may inspect and fix them, along with model servers and anything else on this machine, when the request needs it.` The note precedes the user's message in the prompt and in the log, adds about 50 tokens once per conversation, and is never repeated on a resumed native thread. The harness model sees the MCP grant's tool listing; `toolExposure` and `directTools` choose how many tool definitions that listing carries on every harness request ([MCP grant](#mcp-grant)).
 
 #### KV Cache effect
 

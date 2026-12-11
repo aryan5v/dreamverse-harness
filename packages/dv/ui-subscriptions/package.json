@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Subscription cards of the DreamVerse Models page: Claude, ChatGPT and OpenCode Go.",
+  "description": "The ChatGPT sign-in card of the DreamVerse Models page, for the openai-codex LLM route.",
   "exports": {
     ".": "./src/index.ts",
     "./client": {

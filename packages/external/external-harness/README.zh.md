@@ -9,7 +9,7 @@ kind: "package-service"
 
 ## 概述
 
-定义 `ctx.externalHarness`，即由外部编码 harness 驱动会话的能力 seam。provider 以唯一名称注册，声明其 `resume`、`steer`、`approvals` 能力，并提供唯一的 `start(spec)` 操作来运行一轮并产出归一化事件流。该包拥有注册表以及 provider、run、事件契约；具体 provider 与 operator 消费方是独立包。注册受 effect 作用域管理，处置该贡献即撤回 provider。
+定义 `ctx.externalHarness`，即由外部编码 harness 驱动会话的能力 seam。provider 以唯一名称注册，声明其 `resume`、`steer`、`approvals` 能力和描述主机上已安装 CLI 的可选 `cli`，并提供唯一的 `start(spec)` 操作来运行一轮并产出归一化事件流。该包拥有注册表以及 provider、run、事件契约；具体 provider 与 operator 消费方是独立包。注册受 effect 作用域管理，处置该贡献即撤回 provider。
 
 ## 目录
 
@@ -46,7 +46,9 @@ const dispose = ctx.externalHarness.registerProvider({
 
 `ExternalHarnessProvider.start(spec)` 接收已解析的工作目录、prompt、可选原生 resume id、权限级别、MCP 授权、instructions、环境变量、中止信号与审批桥。它返回 `ExternalHarnessRun`，暴露 `nativeId()`、归一化 `events` 流、`interrupt()` 与 `dispose()`。provider 自行负责进程与连接清理；service 不保存任何 run 状态。
 
-operator 每次部署解析一次 `permissionMode`。provider 将 `supervised`、`auto-edit`、`full` 映射到自身原生模式，绝不模拟不受支持的模式；`supervised` 对每次工具调用询问 `spec.approve`。
+operator 每次部署解析一次 `permissionMode`。provider 将 `supervised`、`auto-edit`、`auto`、`full` 映射到自身原生模式，绝不模拟不受支持的模式；`supervised` 对每次工具调用询问 `spec.approve`，`auto` 选择 harness 自己的自动审查模式并可访问整台机器。
+
+运行主机 CLI 的 provider 设置 `cli`：`status(refresh)` 从缓存的只读探测返回 `{ installed, path?, version?, signedIn, plan? }`，`update()` 运行 CLI 自己的更新命令，`loginCommand`/`updateCommand` 给出固定命令。`plan` 是订阅或登录方式标签；从不携带邮箱地址或账户 id。`LocalCli` 为内置 provider 实现这些：先查配置的路径，否则在 `PATH` 中查找命令名，再查配置的常见目录；通过 `ctx.subprocess` 带截止时间运行 `--version` 与登录探测；CLI 缺失或未登录时，`ready(requireSignIn)` 以一句给出应运行命令的话失败。
 
 <a id="event-vocabulary"></a>
 ## 事件词汇表

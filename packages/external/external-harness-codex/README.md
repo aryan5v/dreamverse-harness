@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Registers the `codex` provider on `ctx.externalHarness`. Each `start(spec)` spawns the packaged `@openai/codex` app-server (`app-server --stdio`) in the conversation's workspace through `ctx.subprocess`, completes the `initialize`/`initialized` handshake, creates a durable native thread or resumes the recorded one with `thread/resume`, and starts one turn. Per-thread `config.mcp_servers.<name> = { url, http_headers, tool_timeout_sec }` exposes the deployment's MCP endpoint, `developerInstructions` carries extra instructions, and the mapped approval and sandbox fields select the native permission level. Text, reasoning, command, file-change, and MCP tool activity become the normalized event union, and the app-server's four interactive approval requests are answered through `spec.approve` with native accept/decline decisions.
+Registers the `codex` provider on `ctx.externalHarness`. Each `start(spec)` spawns the installed `codex app-server --stdio` in the conversation's workspace through `ctx.subprocess`, completes the `initialize`/`initialized` handshake, creates a durable native thread or resumes the recorded one with `thread/resume`, and starts one turn. Per-thread `config.mcp_servers.<name> = { url, http_headers, tool_timeout_sec }` exposes the deployment's MCP endpoint, `developerInstructions` carries extra instructions, and the mapped approval and sandbox fields select the native permission level. Text, reasoning, command, file-change, and MCP tool activity become the normalized event union, and the app-server's four interactive approval requests are answered through `spec.approve` with native accept/decline decisions.
 
 ## Table of Contents
 
@@ -36,7 +36,7 @@ await ctx.plugin(ExternalHarnessCodex, {
 })
 ```
 
-Authentication reuses the user's own Codex login (`codex login`). Setting `codexHome` exports `CODEX_HOME` for the child app-server, which isolates an account without a separate credential flow.
+Authentication reuses the user's own Codex login (`codex login`). Setting `codexHome` exports `CODEX_HOME` for the child app-server and the status probes, which isolates an account without a separate credential flow. The provider reports the CLI's version, sign-in, and sign-in method through `cli` (`codex --version`, `codex login status`); its update command is `codex update` and its login command `codex login`. A turn fails before the app-server starts when no CLI is found or the CLI is signed out, with one sentence naming `codex login`.
 
 An `mcpToolCall` item on the `spec.mcp.name` server becomes a `tool-call` named `mcp__<server>__<tool>` that carries the item's `tool` as `mcpTool`; an item on another server carries no `mcpTool`.
 
@@ -46,8 +46,13 @@ An `mcpToolCall` item on the `spec.mcp.name` server becomes a `tool-call` named 
 | Field | Default | Meaning |
 |---|---|---|
 | `codexHome` | user Codex login | Explicit Codex home directory exported to the app-server as `CODEX_HOME` for account isolation |
+| `codexPath` | detected | Explicit path to the `codex` executable; when unset, `codex` is looked up on `PATH`, then in `searchDirectories` |
+| `searchDirectories` | `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` | Directories searched after `PATH` |
+| `probeTimeoutMs` | `10000` | Deadline of each status probe |
+| `updateTimeoutMs` | `300000` | Deadline of `codex update` |
+| `autoSandbox` | `danger-full-access` | Sandbox of the `auto` level: `danger-full-access` gives commands the whole machine; `workspace-write` confines them to the project and sends every escalation to the automatic reviewer |
 
-The provider never inspects `PATH`: the app-server command always resolves the packaged `@openai/codex` wrapper beside its own dependency. `spec.env` entries layer over the configured home.
+`spec.env` entries layer over the configured home.
 
 <a id="permission-modes"></a>
 ## Permission modes
@@ -56,6 +61,7 @@ The provider never inspects `PATH`: the app-server command always resolves the p
 |---|---|---|---|
 | `supervised` | `on-request` | `workspace-write` | Every native approval request calls `spec.approve` |
 | `auto-edit` | `on-failure` | `workspace-write` | Sandboxed edits run without asking; the sandbox asks only when it refuses a command |
+| `auto` | `on-request` with `approvalsReviewer: auto_review` | `autoSandbox` | Codex's automatic reviewer (the app-server form of `--approve-for-me`) decides every approval request; none reaches `spec.approve` |
 | `full` | `never` | `danger-full-access` | Native checks are bypassed and no approval request is raised |
 
 <a id="approvals"></a>
@@ -78,7 +84,8 @@ No direct effect; Codex owns its own prompt caching.
 
 - **One app-server per turn** — each turn spawns a fresh app-server and continues the durable thread with `thread/resume`; mid-turn steering is not advertised.
 - **Non-interactive user input** — `item/tool/requestUserInput` answers empty rather than collecting answers, because the approval bridge returns only allow/deny.
-- **`on-failure` compatibility** — `auto-edit` uses Codex's documented `on-failure` approval policy, which the packaged app-server accepts but the current generated JSON schema does not list among the experimental variants.
+- **`on-failure` compatibility** — `auto-edit` uses Codex's documented `on-failure` approval policy, which Codex 0.162.1 still accepts but its generated JSON schema no longer lists.
+- **Automatic review under full access** — with the default `danger-full-access` sandbox, commands need no escalation, so the automatic reviewer sees only the requests Codex still raises (MCP elicitations, permission requests); `autoSandbox: workspace-write` routes every escape from the project through it instead.
 
 <a id="dev-note"></a>
 ### Dev Note

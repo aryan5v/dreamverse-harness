@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Defines `ctx.externalHarness`, the capability seam for conversations driven by an outside coding harness. A provider registers under a unique name and exposes its declared `resume`, `steer`, and `approvals` capabilities plus one `start(spec)` operation that runs a single turn and yields a normalized event stream. The package owns the registry and the provider, run, and event contracts; concrete providers and the operator consumer are separate packages. Registration is effect-scoped, so disposing the contribution withdraws the provider.
+Defines `ctx.externalHarness`, the capability seam for conversations driven by an outside coding harness. A provider registers under a unique name and exposes its declared `resume`, `steer`, and `approvals` capabilities, an optional `cli` describing the CLI installed on the host, and one `start(spec)` operation that runs a single turn and yields a normalized event stream. The package owns the registry and the provider, run, and event contracts; concrete providers and the operator consumer are separate packages. Registration is effect-scoped, so disposing the contribution withdraws the provider.
 
 ## Table of Contents
 
@@ -46,7 +46,9 @@ const dispose = ctx.externalHarness.registerProvider({
 
 `ExternalHarnessProvider.start(spec)` receives the resolved workspace, prompt, optional native resume id, permission mode, MCP grant, instructions, environment, abort signal, and approval bridge. It returns an `ExternalHarnessRun` exposing `nativeId()`, the normalized `events` stream, `interrupt()`, and `dispose()`. Providers own their process and connection teardown; the service stores no run state.
 
-The operator resolves `permissionMode` once per deployment. A provider maps `supervised`, `auto-edit`, and `full` onto its own native modes and must never emulate an unsupported mode; `supervised` asks `spec.approve` per tool call.
+The operator resolves `permissionMode` once per deployment. A provider maps `supervised`, `auto-edit`, `auto`, and `full` onto its own native modes and must never emulate an unsupported mode; `supervised` asks `spec.approve` per tool call, and `auto` selects the harness's own automatic-review mode with access to the whole machine.
+
+A provider that runs a host CLI sets `cli`: `status(refresh)` returns `{ installed, path?, version?, signedIn, plan? }` from cached read-only probes, `update()` runs the CLI's own update command, and `loginCommand`/`updateCommand` name the fixed commands. `plan` is a subscription or sign-in method label; email addresses and account ids are never carried. `LocalCli` implements this for the bundled providers: it looks up the configured path, else the bare command on `PATH` and then the configured well-known directories, runs `--version` and the sign-in probe through `ctx.subprocess` with a deadline, and its `ready(requireSignIn)` fails with one sentence naming the command to run when the CLI is missing or signed out.
 
 <a id="event-vocabulary"></a>
 ## Event vocabulary

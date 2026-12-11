@@ -9,7 +9,7 @@ kind: "package-service"
 
 ## 概述
 
-在 `ctx.externalHarness` 上注册 `opencode` provider。每次 `start(spec)` 都会以分离进程组的形式，在一个空闲 loopback 端口上启动用户已安装的 `opencode serve`，并生成 `OPENCODE_SERVER_PASSWORD`；等待其健康端点；把该进程组记录到自有服务器台账；创建或恢复原生会话；通过 `mcp.add` 注入部署方 MCP 端点；最后用 `session.promptAsync` 提交 prompt。归一化事件联合从服务器的 `/event` 流转译而来：文本与推理增量、工具调用与结果、来自 assistant 消息的终态 usage，以及 `session.error`。权限请求转为 `spec.approve` 决策，并以 `permission.reply` 回复。OpenCode 保有自己的循环、模型选择与原生权限规则。
+在 `ctx.externalHarness` 上注册 `opencode` provider。每次 `start(spec)` 都会以分离进程组的形式，在一个空闲 loopback 端口上启动用户已安装的 `opencode serve`，并生成 `OPENCODE_SERVER_PASSWORD`；等待其健康端点；把该进程组记录到自有服务器台账；创建或恢复原生会话；通过 `mcp.add` 注入部署方 MCP 端点；最后用 `session.promptAsync` 提交 prompt。归一化事件联合从服务器的 `/event` 流转译而来：文本与推理增量、工具调用与结果、来自 assistant 消息的终态 usage，以及 `session.error`。权限请求转为 `spec.approve` 决策，并以 `permission.reply` 回复。OpenCode 保有自己的循环、模型选择、原生权限规则与已存储的登录。
 
 ## 目录
 
@@ -32,19 +32,21 @@ kind: "package-service"
 ```ts
 import ExternalHarnessOpencode from '@deepseek-ai/dsh-external-harness-opencode'
 
-await ctx.plugin(ExternalHarnessOpencode, {
-  opencodePath: '/usr/local/bin/opencode',
-  credentialRef: 'OPENCODE_API_KEY',
-})
+await ctx.plugin(ExternalHarnessOpencode, {})
 ```
+
+provider 运行主机上安装的 `opencode`，并通过 `cli` 报告其版本及持有凭据的 provider（`opencode --version`、`opencode auth list`）。其更新命令为 `opencode upgrade`，登录命令为 `opencode auth login`。
 
 <a id="configuration"></a>
 ## 配置
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `opencodePath` | `opencode` | `PATH` 上的可执行文件名或绝对路径；可执行文件缺失时，启动会以清晰错误失败 |
-| `credentialRef` | `OPENCODE_API_KEY` | 经 `ctx.credentials` 解析并以 `OPENCODE_API_KEY` 导出给服务器的凭据引用；解析为空时使用用户自己的 `opencode auth login` |
+| `opencodePath` | 检测 | `opencode` 可执行文件的显式路径；未设置时先在 `PATH` 中查找 `opencode`，再查 `searchDirectories` |
+| `searchDirectories` | `~/.opencode/bin`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` | `PATH` 之后查找的目录 |
+| `probeTimeoutMs` | `10000` | 每次状态探测的截止时间 |
+| `updateTimeoutMs` | `300000` | `opencode upgrade` 的截止时间 |
+| `credentialRef` | 未设置 | 可选，经 `ctx.credentials` 解析并以 `OPENCODE_API_KEY` 导出给服务器的凭据引用；未设置或解析为空时，服务器使用用户自己的 `opencode auth login` |
 | `model` | OpenCode 自行选择 | 可选的 `provider/model`，传给会话创建与 prompt |
 | `serverStartTimeoutMs` | `20000` | 自有服务器应答健康端点的最长时间 |
 | `ledgerDirectory` | `<tmpdir>/dsh-external-harness-opencode` | 保存每个自有服务器 `<pgid>.json` 条目的目录 |
@@ -54,7 +56,7 @@ provider 从不连接不是自己启动的服务器，因此 MCP 注入不会泄
 <a id="how-a-turn-runs"></a>
 ## 一轮如何运行
 
-`start(spec)` 解析凭据、预留空闲 loopback 端口、以分离进程组启动 `opencode serve --hostname=127.0.0.1 --port=<port>`，并在就绪之前写入台账，使 spawn 到 ready 之间的崩溃仍可回收。随后轮询 `/global/health`，直到服务器应答或超时；失败时带上子进程自身的输出并明确报错。该 run 创建会话（或复用 `spec.resumeId`）、在提交 prompt 之前订阅 `/event`、用 `mcp.add` 注册 `spec.mcp`，并通过 `session.promptAsync` 提交 `spec.prompt`（`spec.instructions` 作为 system prompt，模型使用固定值）。
+`start(spec)` 解析可选凭据与检测到的可执行文件；找不到 CLI，或没有解析出凭据且 `opencode auth list` 没有凭据时，以一句给出 `opencode auth login` 的话失败。随后预留空闲 loopback 端口、以分离进程组启动 `opencode serve --hostname=127.0.0.1 --port=<port>`，并在就绪之前写入台账，使 spawn 到 ready 之间的崩溃仍可回收。随后轮询 `/global/health`，直到服务器应答或超时；失败时带上子进程自身的输出并明确报错。该 run 创建会话（或复用 `spec.resumeId`）、在提交 prompt 之前订阅 `/event`、用 `mcp.add` 注册 `spec.mcp`，并通过 `session.promptAsync` 提交 `spec.prompt`（`spec.instructions` 作为 system prompt，模型使用固定值）。
 
 `interrupt()` 发送 `session.abort`；`dispose()` 关闭事件订阅并杀掉整个进程组。销毁是幂等的，并在每条终止路径上执行。
 
@@ -65,6 +67,7 @@ provider 从不连接不是自己启动的服务器，因此 MCP 注入不会泄
 |---|---|---|
 | `supervised` | `*` 询问，只读类别允许 | 每个 `permission.asked` 都调用 `spec.approve`，并以 `once` 或 `reject` 回复 |
 | `auto-edit` | `*` 询问，`edit` 与只读类别允许 | 编辑无需询问即可继续；其他请求仍调用 `spec.approve` |
+| `auto` | `*` 允许 | OpenCode 没有自动审查，因此 `auto` 使用最宽松的规则集；不会有请求到达对话 |
 | `full` | `*` 允许 | 不会有请求到达对话 |
 
 规则集按顺序排列，使具体 allow 覆盖宽泛的 ask；provider 绝不合成 harness 不具备的模式。

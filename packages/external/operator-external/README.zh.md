@@ -9,7 +9,7 @@ kind: "package-service"
 
 ## 概述
 
-为每个 `ctx.externalHarness` provider 注册一个会话 operator。持久 `agentPreset` 为 `operator:<provider>` 的 Session 在每一轮由该 harness 运行：operator 打开 `turn/start`、`user/message`、`step/start`，以 Session 的 cwd、MCP 授权和已存原生 id 启动一次 provider run，把归一化事件映射为 `agent/assistant-stream`、`assistant/message`、`tool/call`、`tool/result`，通过 `ctx.approval` 桥接审批，并以明确原因关闭 `step/end` 与 `turn/end`。聊天中可见的每一项事实都是 Session 事件。默认情况下，MCP 授权延后配置的 `directTools` 之外的每个工具，因此 harness 每次请求只为这些定义付出代价。
+为每个 `ctx.externalHarness` provider 注册一个会话 operator。持久 `agentPreset` 为 `operator:<provider>` 的 Session 在每一轮由该 harness 运行：operator 打开 `turn/start`、`user/message`、`step/start`，以 Session 的 cwd、MCP 授权和已存原生 id 启动一次 provider run，把归一化事件映射为 `agent/assistant-stream`、`assistant/message`、`tool/call`、`tool/result`，通过 `ctx.approval` 桥接审批，并以明确原因关闭 `step/end` 与 `turn/end`。聊天中可见的每一项事实都是 Session 事件。run 默认使用 harness 自己的自动模式（`auto`）；MCP 授权延后 `directTools` 之外的每个工具，因此 harness 每次请求只为这些定义付出代价。
 
 ## 目录
 
@@ -17,6 +17,7 @@ kind: "package-service"
 - [轮次映射](#turn-mapping)
 - [审批](#approvals)
 - [MCP 授权](#mcp-grant)
+- [编程智能体 CLI 路由](#cli-routes)
 - [模型体验](#model-experience)
 - [已知限制与暂缓事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -32,7 +33,7 @@ kind: "package-service"
 import OperatorExternal from '@deepseek-ai/dsh-operator-external'
 
 await ctx.plugin(OperatorExternal, {
-  permissionMode: 'supervised',
+  permissionMode: 'auto',
   toolExposure: 'deferred',
   directTools: ['skill', 'dv_proj_state', 'dv_shot_render'],
 })
@@ -40,9 +41,10 @@ await ctx.plugin(OperatorExternal, {
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `permissionMode` | `supervised` | 传给每次 provider run 的权限级别；见[审批](#approvals) |
+| `permissionMode` | `auto` | 传给每次 provider run 的权限级别（`supervised`、`auto-edit`、`auto`、`full`）；见[审批](#approvals) |
 | `toolExposure` | `deferred` | `all` 列出授权允许的每个工具；`deferred` 列出 `directTools` 以及 MCP host 的 `find_tools` 和 `call_tool` |
 | `directTools` | `[]` | 在 `deferred` 下带完整定义列出的工具名；在 `all` 下忽略 |
+| `harnessRoot` | 检测 | 第一轮说明中作为 harness 安装位置的目录；未设置时取本包路径中第一个 `node_modules` 之上的目录，否则取最近的含 `pnpm-workspace.yaml` 的祖先目录 |
 
 授权过滤条件（`dv_*` 或 `skill`）之外的 `directTools` 条目会使插件加载失败，错误中指明该名称。会话未注册的名称不会被列出。
 
@@ -66,6 +68,8 @@ await ctx.plugin(OperatorExternal, {
 <a id="approvals"></a>
 ## 审批
 
+`auto`（默认）选择各 harness 自己可访问整台机器的自动模式：Claude Code 的 `auto` 分类器模式、Codex 的自动审查、OpenCode 的全部允许规则集；没有请求会到达对话。`full` 跳过原生检查，从不作为默认值。
+
 在 `supervised` 模式下，operator 的 `approve` 桥调用 `ctx.approval.request({ agent, toolName, reason, signal })`。`allowed-once` 映射为 `allow`，其余结果映射为 `deny`。未挂载审批 service 时，桥不询问即拒绝。因此审批审计对始终被 operator 打开的轮次包住。
 
 <a id="mcp-grant"></a>
@@ -85,10 +89,22 @@ provider 在指向授权服务器的 `tool-call` 事件上设置 `mcpTool`，因
 
 对于 `call_tool`，记录的 `tool/call` 使用调用中 `name` 所指的工具，并记录其 `arguments`（缺省时为空对象）。没有字符串 `name` 的 `call_tool` 输入以及 `find_tools` 调用以网关名称记录。harness 自己的名称保留在结果的 `meta.harnessTool` 中。
 
+<a id="cli-routes"></a>
+## 编程智能体 CLI 路由
+
+主机挂载 `ctx.connection` 时，插件为声明了 `cli` 的 provider 注册两条经过认证的 Fetch 路由：
+
+| 路由 | 行为 |
+|---|---|
+| `GET /api/external-harness/clis` | 依据每个 provider 的缓存状态返回 `{ data: [{ id, displayName, installed, path?, version?, signedIn, plan?, loginCommand, updateCommand }] }`；`?refresh=1` 重新探测 |
+| `POST /api/external-harness/clis/update` | 请求体 `{ "id": "<provider>" }`；运行该 provider 的固定更新命令并返回 `{ data: { ok, output, agent } }`。同一 provider 的并发请求共享一次运行；其他请求体返回 400 |
+
+没有路由接受命令文本。探测或更新失败时返回 500 和一句固定的话，并在主机上记录原因。
+
 <a id="model-experience"></a>
 ## 模型体验
 
-间接地，经由它追加的普通 Session 事件，由既有会话界面渲染。harness 模型看到 MCP 授权的工具列举；`toolExposure` 与 `directTools` 决定该列举在每次 harness 请求中携带多少工具定义（[MCP 授权](#mcp-grant)）。
+间接地，经由它追加的普通 Session 事件，由既有会话界面渲染。没有原生 thread 的会话第一轮以一条 `user/message` 开头，其来源为 `{ kind: 'operator-external', form: 'instructions' }`，文本为：`The app hosting this conversation runs from <root>, and its state and logs are in <DSH_HOME> (DSH_HOME). You may inspect and fix them, along with model servers and anything else on this machine, when the request needs it.` 这条说明在 prompt 与日志中都位于用户消息之前，每个会话只增加约 50 个 token，恢复原生 thread 时不再重复。harness 模型看到 MCP 授权的工具列举；`toolExposure` 与 `directTools` 决定该列举在每次 harness 请求中携带多少工具定义（[MCP 授权](#mcp-grant)）。
 
 #### KV Cache effect
 
