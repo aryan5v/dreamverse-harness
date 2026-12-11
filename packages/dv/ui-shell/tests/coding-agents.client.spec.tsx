@@ -79,7 +79,7 @@ it('shows the login command of a signed-out agent and copies it', async () => {
   const signIn = screen.getByRole('button', { name: 'Sign in to Codex' })
   expect(signIn.getAttribute('aria-expanded')).toBe('false')
   fireEvent.click(signIn)
-  expect(screen.getByText('Run this in a terminal, then press Refresh:')).toBeTruthy()
+  expect(screen.getByText('Run this in a terminal, then choose Check again:')).toBeTruthy()
   expect(screen.getByText('codex login', { selector: 'code' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
   expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()

@@ -49,7 +49,7 @@ function LoginCommand({ command }: { command: string }) {
     }
   }
   return <div className={own.detail}>
-    <p className={css.hint}>{text('在终端中运行此命令，然后点击刷新：', 'Run this in a terminal, then press Refresh:')}</p>
+    <p className={css.hint}>{text('在终端中运行此命令，然后点击重新检查：', 'Run this in a terminal, then choose Check again:')}</p>
     <div className={own.command}>
       <code>{command}</code>
       <button type="button" className={css.chip} onClick={() => { void copy() }}>
